@@ -17,7 +17,7 @@ import resolvedRules from '../lib/rules/resolved';
 import stepRules from '../lib/rules/step';
 import turnStartRules from '../lib/rules/turnStart';
 
-// civ1-diplomacy's rules as its master (70b953e) builds them: id, rule class, priority value and criteria count, from
+// civ1-diplomacy's rules as it builds them (master 70b953e, and the Senate's overruling of civ-clone/web-renderer#133): id, rule class, priority value and criteria count, from
 //  its compiled `getRules` with the default game's registries. The assemblers, given civ1-diplomacy's prefix and
 //  numbers, must build the same (Civ1 adopting them is then a drop-in). `Rules/City/captured` isn't lifted.
 const civ1: Record<string, [string | null, string, number, number][]> = {
