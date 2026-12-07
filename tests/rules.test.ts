@@ -51,6 +51,8 @@ const civ1: Record<string, [string | null, string, number, number][]> = {
     [null, 'Step', 2000, 1],
     [null, 'Step', 2000, 1],
     [null, 'Step', 2000, 1],
+    // The senate's row (`overruled`, civ-clone/web-renderer#133), added here and to civ1-diplomacy together.
+    [null, 'Step', 2000, 1],
   ],
   'Rules/Player/may-negotiate': [
     [
@@ -86,6 +88,7 @@ const civ1: Record<string, [string | null, string, number, number][]> = {
       1,
     ],
     ['civ1-diplomacy:proposal/resolved/declare-war', 'Resolved', 2000, 1],
+    ['civ1-diplomacy:proposal/resolved/overruled', 'Resolved', 2000, 1],
     ['civ1-diplomacy:proposal/resolved/computer-peace', 'Resolved', 2000, 1],
   ],
   'Rules/Unit/detonated': [

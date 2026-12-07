@@ -47,7 +47,9 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   negotiation, `knownMeeting`, `negotiationOf` and `calm`.
 - `lib/meetingSteps`: `meetingSteps(dependencies, rules, numbers)`, the meeting's steps in order, each a criterion
   and what comes next, for the ruleset to make `Step` rules of. Given `rules.isHuman`, no row applies to a meeting a
-  person opened (`lib/personLed`), so a ruleset can register these beside `personMeetingSteps`.
+  person opened (`lib/personLed`), so a ruleset can register these beside `personMeetingSteps`. Given
+  `rules.overruled`, a player whose senate overrules it has a refused peace signed for it (`overruled`, then
+  `<prefix>:proposal/resolved/overruled`), with nothing more offered.
 - `lib/knowledge`: `advancesLacked` and `give`.
 - `lib/exchanged`: `recordTaken` and `takenBy`, what each player took in an exchange of knowledge.
 - `Records/PatienceRecord` and `Records/LastContactRecord`: the saved records behind `patience` and `lastContact`,

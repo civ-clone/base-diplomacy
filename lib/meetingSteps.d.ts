@@ -10,6 +10,7 @@ export interface MeetingStepRules {
   meeting: (negotiation: Negotiation) => Meeting;
   isHuman?: (player: Player) => boolean;
   hasSenate: (player: Player, other: Player) => boolean;
+  overruled?: (player: Player, other: Player) => boolean;
   advanceTaken: (
     player: Player,
     advance: typeof Advance,

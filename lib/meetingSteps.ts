@@ -40,6 +40,9 @@ export interface MeetingStepRules {
   // Whether `player`'s government answers to a senate (asked about `other`, the computer player): a computer player at
   //  peace makes no demand of it.
   hasSenate: (player: Player, other: Player) => boolean;
+  // Whether `player`'s senate signs the peace the computer player `other` offered and `player` refused: the treaty is
+  //  made all the same, and nothing more is offered for it. Not given, a refused peace is sweetened, as it always was.
+  overruled?: (player: Player, other: Player) => boolean;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -375,6 +378,11 @@ export const meetingSteps = (
         ? action
         : null;
     },
+    overrules = (negotiation: Negotiation): boolean => {
+      const { player, other } = meeting(negotiation);
+
+      return rules.overruled?.(other, player) ?? false;
+    },
     rows: [(negotiation: Negotiation) => boolean, Next][] = [
       [
         (negotiation) => last(negotiation) === null,
@@ -454,7 +462,8 @@ export const meetingSteps = (
             'computer',
             'declare-war',
             'farewell',
-            'accept-peace'
+            'accept-peace',
+            'overruled'
           ),
         (negotiation) => end(negotiation, meeting(negotiation).player),
       ],
@@ -490,7 +499,17 @@ export const meetingSteps = (
         (negotiation) => lastWas(negotiation, Accept, OfferPeace),
         (negotiation) => say(negotiation, 'accept-peace.neutral'),
       ],
-      [(negotiation) => lastWas(negotiation, Decline, OfferPeace), sweetener],
+      // The other player's senate signs the peace it refused, and the meeting is over.
+      [
+        (negotiation) =>
+          lastWas(negotiation, Decline, OfferPeace) && overrules(negotiation),
+        (negotiation) => say(negotiation, 'overruled'),
+      ],
+      [
+        (negotiation) =>
+          lastWas(negotiation, Decline, OfferPeace) && !overrules(negotiation),
+        sweetener,
+      ],
       [
         (negotiation) =>
           lastWas(

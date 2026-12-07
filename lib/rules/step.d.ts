@@ -8,7 +8,10 @@ import Step from '@civ-clone/core-diplomacy/Rules/Negotiation/Step';
  */
 export declare const stepRules: (
   dependencies: Dependencies,
-  rules: Pick<MeetingStepRules, 'meeting' | 'hasSenate' | 'isHuman'>,
+  rules: Pick<
+    MeetingStepRules,
+    'meeting' | 'hasSenate' | 'isHuman' | 'overruled'
+  >,
   numbers: MeetingStepNumbers
 ) => Step[];
 export default stepRules;

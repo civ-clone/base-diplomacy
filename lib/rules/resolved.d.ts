@@ -15,6 +15,8 @@ declare global {
  *   who won't forget it; with chance `waiveTribute` the computer player then waives its tribute;
  * - `<prefix>:proposal/resolved/exchange-knowledge`: each side picks an advance the other has;
  * - `<prefix>:proposal/resolved/declare-war`: war declared;
+ * - `<prefix>:proposal/resolved/overruled`: the other player's senate signs the peace it refused (`meetingSteps`'
+ *   `overruled`);
  * - `<prefix>:proposal/resolved/computer-peace`: two computer players make peace, each giving the other an advance
  *   first if both have one to give.
  */

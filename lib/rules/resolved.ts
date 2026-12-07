@@ -39,6 +39,8 @@ declare global {
  *   who won't forget it; with chance `waiveTribute` the computer player then waives its tribute;
  * - `<prefix>:proposal/resolved/exchange-knowledge`: each side picks an advance the other has;
  * - `<prefix>:proposal/resolved/declare-war`: war declared;
+ * - `<prefix>:proposal/resolved/overruled`: the other player's senate signs the peace it refused (`meetingSteps`'
+ *   `overruled`);
  * - `<prefix>:proposal/resolved/computer-peace`: two computer players make peace, each giving the other an advance
  *   first if both have one to give.
  */
@@ -166,6 +168,18 @@ export const resolvedRules = (
       new Effect(
         async (resolution: IResolution, proposal: IProposal): Promise<void> =>
           declareWar(dependencies, proposal.by(), resolution.by())
+      )
+    ),
+
+    // The other player's senate signs the peace it refused (`meetingSteps`' `overruled`; civd `AUDIENCE.C` ~409, "You
+    //  are overruled by the Senate. Treaty signed.", then `make_peace(civ)`). civ-clone/web-renderer#133.
+    new Resolved(
+      `${prefix}:proposal/resolved/overruled`,
+      acknowledged('overruled'),
+      new Effect(
+        async (resolution: IResolution, proposal: IProposal): Promise<void> => {
+          makePeace(dependencies, proposal.by(), resolution.by());
+        }
       )
     ),
 

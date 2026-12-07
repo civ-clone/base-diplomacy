@@ -21,7 +21,10 @@ import { takenBy } from '../exchanged';
  */
 export const stepRules = (
   dependencies: Dependencies,
-  rules: Pick<MeetingStepRules, 'meeting' | 'hasSenate' | 'isHuman'>,
+  rules: Pick<
+    MeetingStepRules,
+    'meeting' | 'hasSenate' | 'isHuman' | 'overruled'
+  >,
   numbers: MeetingStepNumbers
 ): Step[] =>
   meetingSteps(
@@ -30,6 +33,7 @@ export const stepRules = (
       meeting: rules.meeting,
       hasSenate: rules.hasSenate,
       isHuman: rules.isHuman,
+      overruled: rules.overruled,
       advanceTaken: (
         player: Player,
         advance: typeof Advance,
