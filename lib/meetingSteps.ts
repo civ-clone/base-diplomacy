@@ -43,6 +43,11 @@ export interface MeetingStepRules {
   // Whether `player`'s senate signs the peace the computer player `other` offered and `player` refused: the treaty is
   //  made all the same, and nothing more is offered for it. Not given, a refused peace is sweetened, as it always was.
   overruled?: (player: Player, other: Player) => boolean;
+  // Whether a meeting carries on once peace is made in it, as Civilization's audience does at its close
+  //  (civ-clone/web-renderer#1746): the computer player welcomes the friendship, after the senate's line too, then
+  //  hands over as at any meeting at peace, so the other player may demand tribute in turn. Not after a peace it was
+  //  paid for, which leaves only the farewell. Not given, the meeting ends with the peace, as it always did.
+  carriesOnAfterPeace?: boolean;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -77,7 +82,8 @@ export interface MeetingStepNumbers {
 //     contact. Otherwise peace: offered, and signed all the same when the other player's senate overrules its
 //     refusal (civ-clone/web-renderer#133); otherwise sweetened when it's refused (an advance, then gold, then
 //     everything it has), and war if it's still refused. At peace already, it hands over to the other player, who
-//     may demand tribute in turn.
+//     may demand tribute in turn; and so it does once peace is made, where a ruleset has the meeting carry on
+//     (civ-clone/web-renderer#1746).
 //
 // Two computer players don't parley: they meet, and the game decides war or peace (`wouldGoToWar`).
 //
@@ -347,6 +353,11 @@ export const meetingSteps = (
         return null;
       }
 
+      // Nor of a computer player that has just paid for its peace.
+      if (answered(negotiation, Accept, OfferPeaceWithGift)) {
+        return null;
+      }
+
       const amount =
         Math.min(
           Math.max(stance.fear, 0),
@@ -458,15 +469,24 @@ export const meetingSteps = (
       ],
       [
         (negotiation) =>
-          acknowledged(
-            negotiation,
-            'computer',
-            'declare-war',
-            'farewell',
-            'accept-peace',
-            'overruled'
-          ),
+          acknowledged(negotiation, 'computer', 'declare-war', 'farewell') ||
+          (!rules.carriesOnAfterPeace &&
+            acknowledged(negotiation, 'accept-peace', 'overruled')),
         (negotiation) => end(negotiation, meeting(negotiation).player),
+      ],
+      // Peace made, the meeting carries on where a ruleset says so: the welcome the senate's line cut short, then
+      //  the hand-over.
+      [
+        (negotiation) =>
+          rules.carriesOnAfterPeace === true &&
+          acknowledged(negotiation, 'overruled'),
+        (negotiation) => say(negotiation, 'accept-peace.neutral'),
+      ],
+      [
+        (negotiation) =>
+          rules.carriesOnAfterPeace === true &&
+          acknowledged(negotiation, 'accept-peace'),
+        (negotiation) => say(negotiation, 'handover'),
       ],
       [
         (negotiation) => justSaid(negotiation, 'handover'),

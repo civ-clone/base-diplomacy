@@ -7,7 +7,8 @@ import Decline from '@civ-clone/core-diplomacy/Proposal/Decline';
 import Dialogue from '@civ-clone/core-diplomacy/Negotiation/Dialogue';
 import { MeetingStepNumbers } from '../lib/meetingSteps';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
-import { Peace } from '@civ-clone/library-diplomacy/Declarations';
+import Never from '@civ-clone/core-diplomacy/Expiries/Never';
+import { Peace, Vendetta } from '@civ-clone/library-diplomacy/Declarations';
 import Player from '@civ-clone/core-player/Player';
 import { Stance } from '../lib/stance';
 import Advance from '@civ-clone/core-science/Advance';
@@ -154,12 +155,35 @@ describe('resolvedRules', (): void => {
 // A meeting in which the person refuses the peace offered, played to its end: what was said, and how many steps were
 //  offered after the refusal. `overruled` is the ruleset's own, given the two players of each question it is asked.
 const refusedPeace = (
-  overruled?: (player: Player, other: Player, players: Player[]) => boolean
+  overruled?: (player: Player, other: Player, players: Player[]) => boolean,
+  // Whether the ruleset has the meeting carry on after a peace, and whether the person takes the peace instead.
+  carriesOnAfterPeace?: boolean,
+  accepts = false,
+  // How the computer player comes to it and what it has, whether it holds a grudge, and whether the person takes a
+  //  sweetened peace.
+  {
+    fear = 0,
+    gold = 0,
+    vendetta = false,
+    acceptsGift = false,
+  }: {
+    fear?: number;
+    gold?: number;
+    vendetta?: boolean;
+    acceptsGift?: boolean;
+  } = {}
 ) => {
-  const built = position([{}, { human: true }]),
+  const built = position([{ gold }, { human: true }]),
     { dependencies, players, ruleRegistry } = built,
-    rules = rulesFor(built, stance()),
-    asked: [Player, Player][] = [];
+    rules = rulesFor(built, stance({ fear })),
+    asked: [Player, Player][] = [],
+    offered: string[][] = [];
+
+  if (vendetta) {
+    dependencies.interactionRegistry.register(
+      new Vendetta(players[0], players[1], new Never(), ruleRegistry)
+    );
+  }
 
   ruleRegistry.register(
     ...stepRules(
@@ -177,6 +201,7 @@ const refusedPeace = (
               },
             }
           : {}),
+        ...(carriesOnAfterPeace === undefined ? {} : { carriesOnAfterPeace }),
       },
       numbers
     )
@@ -191,8 +216,12 @@ const refusedPeace = (
       // Refuses the peace, and nothing else.
       chosen =
         (log[log.length - 1] === 'OfferPeace'
-          ? next.find((step) => step instanceof Decline)
+          ? next.find((step) => step instanceof (accepts ? Accept : Decline))
+          : log[log.length - 1] === 'OfferPeaceWithGift' && acceptsGift
+          ? next.find((step) => step instanceof Accept)
           : undefined) ?? next[0];
+
+    offered.push(next.map((step) => step.constructor.name));
 
     if (log[log.length - 1] === 'Decline') {
       afterRefusal = next.length;
@@ -207,7 +236,7 @@ const refusedPeace = (
     negotiation.proceed(chosen);
   }
 
-  return { afterRefusal, asked, log, players };
+  return { afterRefusal, asked, log, offered, players };
 };
 
 describe('stepRules', (): void => {
@@ -236,6 +265,57 @@ describe('stepRules', (): void => {
       expect(player).equal(players[1]);
       expect(other).equal(players[0]);
     });
+  });
+
+  // civ-clone/web-renderer#1746
+  it('carries on after a peace where the ruleset says so: the welcome, then the hand-over, which the other player ends', (): void => {
+    const overruled = refusedPeace(() => true, true),
+      accepted = refusedPeace(undefined, true, true),
+      ending = refusedPeace(undefined, false, true);
+
+    expect(overruled.log.slice(-8)).eql([
+      'OfferPeace',
+      'Decline',
+      'Dialogue:overruled',
+      'Acknowledge',
+      'Dialogue:accept-peace.neutral',
+      'Acknowledge',
+      'Dialogue:handover',
+      'Terminate',
+    ]);
+    expect(accepted.log.slice(-6)).eql([
+      'OfferPeace',
+      'Accept',
+      'Dialogue:accept-peace.neutral',
+      'Acknowledge',
+      'Dialogue:handover',
+      'Terminate',
+    ]);
+    // Told not to, it ends with the peace, as with nothing said.
+    expect(ending.log.slice(-5)).eql([
+      'OfferPeace',
+      'Accept',
+      'Dialogue:accept-peace.neutral',
+      'Acknowledge',
+      'Terminate',
+    ]);
+    expect(refusedPeace(undefined, undefined, true).log).eql(ending.log);
+  });
+
+  // civ-clone/web-renderer#1746
+  it('has nothing demanded of a computer player that paid for its peace, and tribute of one that did not', (): void => {
+    const paid = refusedPeace(undefined, true, false, {
+        fear: 5,
+        gold: 500,
+        acceptsGift: true,
+      }),
+      plain = refusedPeace(undefined, true, true, { fear: 5, gold: 500 }),
+      atHandover = ({ log, offered }: typeof paid): string[] =>
+        offered[log.lastIndexOf('Dialogue:handover') + 1];
+
+    expect(paid.log).to.include('OfferPeaceWithGift');
+    expect(atHandover(paid)).eql(['Terminate']);
+    expect(atHandover(plain)).to.include('DemandTribute');
   });
 
   it('sweetens a refused peace as before when the refuser is not overruled, or the ruleset has no such rule', (): void => {

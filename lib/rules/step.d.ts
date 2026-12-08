@@ -10,7 +10,7 @@ export declare const stepRules: (
   dependencies: Dependencies,
   rules: Pick<
     MeetingStepRules,
-    'meeting' | 'hasSenate' | 'isHuman' | 'overruled'
+    'meeting' | 'hasSenate' | 'isHuman' | 'overruled' | 'carriesOnAfterPeace'
   >,
   numbers: MeetingStepNumbers
 ) => Step[];
