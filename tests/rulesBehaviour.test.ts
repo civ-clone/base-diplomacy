@@ -3,9 +3,12 @@ import { MeetingRules, knownMeeting, meetingFor } from '../lib/meeting';
 import Accept from '@civ-clone/core-diplomacy/Proposal/Accept';
 import Acknowledge from '@civ-clone/core-diplomacy/Proposal/Acknowledge';
 import CancelTreaty from '@civ-clone/library-diplomacy/Proposals/CancelTreaty';
+import Decline from '@civ-clone/core-diplomacy/Proposal/Decline';
 import Dialogue from '@civ-clone/core-diplomacy/Negotiation/Dialogue';
 import { MeetingStepNumbers } from '../lib/meetingSteps';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
+import { Peace } from '@civ-clone/library-diplomacy/Declarations';
+import Player from '@civ-clone/core-player/Player';
 import { Stance } from '../lib/stance';
 import Advance from '@civ-clone/core-science/Advance';
 import { expect } from 'chai';
@@ -113,9 +116,146 @@ describe('resolvedRules', (): void => {
     expect(advances.get(first)).eql([Alphabet, Pottery, Wheel]);
     expect(advances.get(second)).eql([Bronze, Wheel, Pottery]);
   });
+
+  // civ-clone/web-renderer#133
+  it('makes peace between the two once the overruled player has acknowledged it', async (): Promise<void> => {
+    const built = position([{}, { human: true }, {}]),
+      { dependencies, interactionRegistry, players, ruleRegistry } = built,
+      [computer, person, bystander] = players,
+      negotiation = new Negotiation(computer, person, ruleRegistry),
+      dialogue = new Dialogue(computer, 'overruled', negotiation, ruleRegistry),
+      acknowledge = new Acknowledge(person, dialogue, ruleRegistry),
+      rule = resolvedRules('x', dependencies, () => 0.5, 0.5).find(
+        (rule) => rule.id() === 'x:proposal/resolved/overruled'
+      )!,
+      atPeace = (a: typeof computer, b: typeof computer): boolean =>
+        interactionRegistry
+          .getByPlayers(a, b)
+          .some((interaction) => interaction instanceof Peace);
+
+    expect(rule.validate(acknowledge, dialogue)).true;
+    // Not for another dialogue's acknowledgement.
+    expect(
+      rule.validate(
+        acknowledge,
+        new Dialogue(computer, 'farewell.war', negotiation, ruleRegistry)
+      )
+    ).false;
+    expect(atPeace(computer, person)).false;
+
+    await rule.process(acknowledge, dialogue);
+
+    expect(atPeace(computer, person)).true;
+    expect(atPeace(computer, bystander)).false;
+    expect(atPeace(person, bystander)).false;
+  });
 });
 
+// A meeting in which the person refuses the peace offered, played to its end: what was said, and how many steps were
+//  offered after the refusal. `overruled` is the ruleset's own, given the two players of each question it is asked.
+const refusedPeace = (
+  overruled?: (player: Player, other: Player, players: Player[]) => boolean
+) => {
+  const built = position([{}, { human: true }]),
+    { dependencies, players, ruleRegistry } = built,
+    rules = rulesFor(built, stance()),
+    asked: [Player, Player][] = [];
+
+  ruleRegistry.register(
+    ...stepRules(
+      dependencies,
+      {
+        meeting: (negotiation: Negotiation) =>
+          meetingFor(dependencies, rules, negotiation, () => 0),
+        hasSenate: rules.hasSenate,
+        ...(overruled
+          ? {
+              overruled: (player: Player, other: Player): boolean => {
+                asked.push([player, other]);
+
+                return overruled(player, other, players);
+              },
+            }
+          : {}),
+      },
+      numbers
+    )
+  );
+
+  const negotiation = new Negotiation(players[0], players[1], ruleRegistry),
+    log: string[] = [];
+  let afterRefusal = 0;
+
+  for (let i = 0; i < 20 && !negotiation.terminated(); i++) {
+    const next = negotiation.nextSteps(),
+      // Refuses the peace, and nothing else.
+      chosen =
+        (log[log.length - 1] === 'OfferPeace'
+          ? next.find((step) => step instanceof Decline)
+          : undefined) ?? next[0];
+
+    if (log[log.length - 1] === 'Decline') {
+      afterRefusal = next.length;
+    }
+
+    log.push(
+      chosen instanceof Dialogue
+        ? `${chosen.constructor.name}:${chosen.key()}`
+        : chosen.constructor.name
+    );
+
+    negotiation.proceed(chosen);
+  }
+
+  return { afterRefusal, asked, log, players };
+};
+
 describe('stepRules', (): void => {
+  // civ-clone/web-renderer#133
+  it('has a refused peace signed all the same when the ruleset says the refuser is overruled, and nothing sweetened', (): void => {
+    const { afterRefusal, asked, log, players } = refusedPeace(
+      (player, other, [computer, person]) =>
+        player === person && other === computer
+    );
+
+    expect(log).eql([
+      'Initiate',
+      'Accept',
+      'Dialogue:welcome.no-peace',
+      'Acknowledge',
+      'OfferPeace',
+      'Decline',
+      'Dialogue:overruled',
+      'Acknowledge',
+      'Terminate',
+    ]);
+    // The one step, and asked of the refuser about the player who offered.
+    expect(afterRefusal).equal(1);
+    expect(asked.length).above(0);
+    asked.forEach(([player, other]) => {
+      expect(player).equal(players[1]);
+      expect(other).equal(players[0]);
+    });
+  });
+
+  it('sweetens a refused peace as before when the refuser is not overruled, or the ruleset has no such rule', (): void => {
+    const notOverruled = refusedPeace(() => false),
+      unruled = refusedPeace();
+
+    [notOverruled, unruled].forEach(({ log }) => {
+      expect(log.slice(0, 6)).eql([
+        'Initiate',
+        'Accept',
+        'Dialogue:welcome.no-peace',
+        'Acknowledge',
+        'OfferPeace',
+        'Decline',
+      ]);
+      expect(log).not.to.include('Dialogue:overruled');
+    });
+    expect(notOverruled.log).eql(unruled.log);
+  });
+
   it('offers only the steps whose row applies: at the start, the greeting alone', (): void => {
     const built = position([{}, { human: true }]),
       { dependencies, players, ruleRegistry } = built,
