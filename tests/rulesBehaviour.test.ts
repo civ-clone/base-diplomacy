@@ -154,7 +154,10 @@ describe('resolvedRules', (): void => {
 // A meeting in which the person refuses the peace offered, played to its end: what was said, and how many steps were
 //  offered after the refusal. `overruled` is the ruleset's own, given the two players of each question it is asked.
 const refusedPeace = (
-  overruled?: (player: Player, other: Player, players: Player[]) => boolean
+  overruled?: (player: Player, other: Player, players: Player[]) => boolean,
+  // Whether the ruleset has the meeting carry on after a peace, and whether the person takes the peace instead.
+  carriesOnAfterPeace?: boolean,
+  accepts = false
 ) => {
   const built = position([{}, { human: true }]),
     { dependencies, players, ruleRegistry } = built,
@@ -177,6 +180,7 @@ const refusedPeace = (
               },
             }
           : {}),
+        ...(carriesOnAfterPeace === undefined ? {} : { carriesOnAfterPeace }),
       },
       numbers
     )
@@ -191,7 +195,7 @@ const refusedPeace = (
       // Refuses the peace, and nothing else.
       chosen =
         (log[log.length - 1] === 'OfferPeace'
-          ? next.find((step) => step instanceof Decline)
+          ? next.find((step) => step instanceof (accepts ? Accept : Decline))
           : undefined) ?? next[0];
 
     if (log[log.length - 1] === 'Decline') {
@@ -236,6 +240,41 @@ describe('stepRules', (): void => {
       expect(player).equal(players[1]);
       expect(other).equal(players[0]);
     });
+  });
+
+  // civ-clone/web-renderer#1746
+  it('carries on after a peace where the ruleset says so: the welcome, then the hand-over, which the other player ends', (): void => {
+    const overruled = refusedPeace(() => true, true),
+      accepted = refusedPeace(undefined, true, true),
+      ending = refusedPeace(undefined, false, true);
+
+    expect(overruled.log.slice(-8)).eql([
+      'OfferPeace',
+      'Decline',
+      'Dialogue:overruled',
+      'Acknowledge',
+      'Dialogue:accept-peace.neutral',
+      'Acknowledge',
+      'Dialogue:handover',
+      'Terminate',
+    ]);
+    expect(accepted.log.slice(-6)).eql([
+      'OfferPeace',
+      'Accept',
+      'Dialogue:accept-peace.neutral',
+      'Acknowledge',
+      'Dialogue:handover',
+      'Terminate',
+    ]);
+    // Told not to, it ends with the peace, as with nothing said.
+    expect(ending.log.slice(-5)).eql([
+      'OfferPeace',
+      'Accept',
+      'Dialogue:accept-peace.neutral',
+      'Acknowledge',
+      'Terminate',
+    ]);
+    expect(refusedPeace(undefined, undefined, true).log).eql(ending.log);
   });
 
   it('sweetens a refused peace as before when the refuser is not overruled, or the ruleset has no such rule', (): void => {
