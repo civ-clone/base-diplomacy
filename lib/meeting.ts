@@ -33,7 +33,7 @@ export interface MeetingRules {
     player: Player,
     other: Player,
     random: () => number,
-    changeGovernment: (player: Player) => void
+    changeGovernment: ((player: Player) => void) | null
   ) => Stance;
   // What a player whose senate won't let it threaten does instead: it changes government.
   changeGovernment: (player: Player) => void;
@@ -41,9 +41,9 @@ export interface MeetingRules {
 
 const meetings = new WeakMap<Negotiation, Meeting>();
 
-// The computer pair's decision: nothing if either holds a grudge against the other; war if either would go to war with the other (neither with a player the `Pacified`
-//  rules protect, nor one with a senate), otherwise peace. War between two at war already changes nothing; peace
-//  between two at peace still trades advances.
+// The computer pair's decision: nothing if either holds a grudge against the other; war if either would go to war with
+//  the other (neither with a player the `Pacified` rules protect, nor one with a senate), otherwise peace. War between
+//  two at war already changes nothing; peace between two at peace still trades advances.
 const computerDecision = (
   dependencies: Dependencies,
   rules: MeetingRules,
@@ -102,7 +102,14 @@ export const meetingFor = (
       computer: computer
         ? computerDecision(dependencies, rules, player, other, firstContact)
         : null,
-      stance: rules.stance(player, other, random, rules.changeGovernment),
+      // Only in a meeting with a person does a hostile player give up its government (civd `AUDIENCE.C:212`): two
+      //  computer players' meeting returns before any of that, and a change of government drops a player's grudges.
+      stance: rules.stance(
+        player,
+        other,
+        random,
+        computer ? null : rules.changeGovernment
+      ),
       firstContact,
     };
 

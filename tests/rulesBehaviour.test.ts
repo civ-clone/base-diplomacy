@@ -335,6 +335,34 @@ describe('stepRules', (): void => {
   });
 
   // civ-clone/web-renderer#398
+  it('lets a player give up its government only in a meeting with a person', (): void => {
+    const offered = (human: boolean): boolean => {
+      const built = position([{}, { human }]),
+        { dependencies, players, ruleRegistry } = built;
+      let given = false;
+
+      meetingFor(
+        dependencies,
+        {
+          ...rulesFor(built, stance()),
+          stance: (player, other, random, changeGovernment) => {
+            given = changeGovernment !== null;
+
+            return stance();
+          },
+        },
+        new Negotiation(players[0], players[1], ruleRegistry),
+        () => 0
+      );
+
+      return given;
+    };
+
+    expect(offered(true)).true;
+    expect(offered(false)).false;
+  });
+
+  // civ-clone/web-renderer#398
   it('has two computer players do nothing when either holds a grudge against the other', (): void => {
     [
       [0, 1],

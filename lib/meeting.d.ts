@@ -18,7 +18,7 @@ export interface MeetingRules {
     player: Player,
     other: Player,
     random: () => number,
-    changeGovernment: (player: Player) => void
+    changeGovernment: ((player: Player) => void) | null
   ) => Stance;
   changeGovernment: (player: Player) => void;
 }
