@@ -50,9 +50,9 @@ export interface MeetingStepRules {
   carriesOnAfterPeace?: boolean;
   // Whether `negotiation` is an audience the other player's envoy asked for, rather than a meeting at a border, as
   //  Civilization's Diplomat asks for one (civ-clone/web-renderer#1746; civd `AUDIENCE.C`'s `mode`). In one, a hostile
-  //  computer player declares war whatever came before, and one at peace offers the peace again: refused, with no
-  //  senate to overrule it, the offer is sweetened as any refused peace is, and it's war if that is refused too. Not
-  //  given, no meeting is one.
+  //  computer player declares war whatever came before (`declare-war.envoy`), and one at peace offers the peace
+  //  again: refused, with no senate to overrule it, the offer is sweetened as any refused peace is, and it's war if
+  //  that is refused too. Not given, no meeting is one.
   envoyAudience?: (negotiation: Negotiation) => boolean;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
@@ -275,9 +275,14 @@ export const meetingSteps = (
           return say(negotiation, 'declare-war.rejected');
         }
 
-        // An envoy is thrown out as a stranger is (civd `AUDIENCE.C` ~370: `!(treaties & 1) || mode != 0`).
-        if (firstContact || envoy) {
+        if (firstContact) {
           return say(negotiation, 'declare-war.first-contact');
+        }
+
+        // An envoy is thrown out as a stranger is (civd `AUDIENCE.C` ~370: `!(treaties & 1) || mode != 0`), in words
+        //  of its own, as the two have met.
+        if (envoy) {
+          return say(negotiation, 'declare-war.envoy');
         }
 
         return say(negotiation, 'farewell.hostile');

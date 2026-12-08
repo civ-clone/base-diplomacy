@@ -438,7 +438,7 @@ describe('stepRules', (): void => {
           envoy: true,
           met: true,
         }).log.slice(4)
-      ).eql(['Dialogue:declare-war.first-contact', 'Acknowledge', 'Terminate']);
+      ).eql(['Dialogue:declare-war.envoy', 'Acknowledge', 'Terminate']);
       expect(
         refusedPeace(undefined, true, false, {
           atPeace: true,
