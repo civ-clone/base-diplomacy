@@ -170,18 +170,35 @@ const refusedPeace = (
     gold = 0,
     vendetta = false,
     acceptsGift = false,
+    atPeace = false,
+    hostile = false,
+    envoy = undefined,
+    met = false,
   }: {
     fear?: number;
     gold?: number;
     vendetta?: boolean;
     acceptsGift?: boolean;
+    // Whether the two are at peace already and the computer player hostile, and whether the ruleset says the
+    //  person's envoy asked for the audience.
+    atPeace?: boolean;
+    hostile?: boolean;
+    envoy?: boolean;
+    // Whether the two have met before.
+    met?: boolean;
   } = {}
 ) => {
   const built = position([{ gold }, { human: true }]),
     { dependencies, players, ruleRegistry } = built,
-    rules = rulesFor(built, stance({ fear })),
+    rules = rulesFor(built, stance({ atPeace, fear, hostile })),
     asked: [Player, Player][] = [],
     offered: string[][] = [];
+
+  if (met) {
+    dependencies.interactionRegistry.register(
+      new Negotiation(players[0], players[1], ruleRegistry)
+    );
+  }
 
   if (vendetta) {
     dependencies.interactionRegistry.register(
@@ -206,6 +223,7 @@ const refusedPeace = (
             }
           : {}),
         ...(carriesOnAfterPeace === undefined ? {} : { carriesOnAfterPeace }),
+        ...(envoy === undefined ? {} : { envoyAudience: () => envoy }),
       },
       numbers
     )
@@ -339,6 +357,111 @@ describe('stepRules', (): void => {
   });
 
   // civ-clone/web-renderer#398
+  // civ-clone/web-renderer#1746
+  describe('an audience the other player’s envoy asked for', (): void => {
+    const opening = [
+      'Initiate',
+      'Accept',
+      'Dialogue:welcome.peace',
+      'Acknowledge',
+    ];
+
+    it('has a computer player at peace hand over at a meeting that is not one, as it always did', (): void => {
+      [undefined, false].forEach((envoy) =>
+        expect(
+          refusedPeace(undefined, true, false, { atPeace: true, envoy }).log
+        ).eql([...opening, 'Dialogue:handover', 'Terminate'])
+      );
+    });
+
+    it('has a computer player at peace offer the peace again, once: accepted, the meeting carries on to the hand-over', (): void => {
+      const { log, offered } = refusedPeace(undefined, true, true, {
+        atPeace: true,
+        envoy: true,
+      });
+
+      expect(log).eql([
+        ...opening,
+        'OfferPeace',
+        'Accept',
+        'Dialogue:accept-peace.neutral',
+        'Acknowledge',
+        'Dialogue:handover',
+        'Terminate',
+      ]);
+      // Taking the peace is the first answer on offer (civ-clone/web-renderer#674).
+      expect(offered[5]).eql(['Accept', 'Decline']);
+    });
+
+    it('goes to war when the peace is refused and there is nothing to sweeten it with', (): void => {
+      expect(
+        refusedPeace(undefined, true, false, { atPeace: true, envoy: true }).log
+      ).eql([
+        ...opening,
+        'OfferPeace',
+        'Decline',
+        'Dialogue:declare-war.mobilize',
+        'Acknowledge',
+        'Terminate',
+      ]);
+    });
+
+    it('sweetens a refused peace as at any meeting, and keeps the peace when the gift is taken', (): void => {
+      expect(
+        refusedPeace(undefined, true, false, {
+          atPeace: true,
+          envoy: true,
+          fear: 4,
+          gold: 500,
+          acceptsGift: true,
+        }).log.slice(4, 8)
+      ).eql(['OfferPeace', 'Decline', 'OfferPeaceWithGift', 'Accept']);
+    });
+
+    it('has the refuser’s senate sign it all the same', (): void => {
+      expect(
+        refusedPeace(
+          (player, other, [computer, person]) =>
+            player === person && other === computer,
+          true,
+          false,
+          { atPeace: true, envoy: true }
+        ).log.slice(4, 7)
+      ).eql(['OfferPeace', 'Decline', 'Dialogue:overruled']);
+    });
+
+    it('has a hostile computer player declare war on an envoy, at peace or not, and only say farewell at a meeting', (): void => {
+      [true, false].forEach((atPeace) => {
+        expect(
+          refusedPeace(undefined, true, false, {
+            atPeace,
+            hostile: true,
+            envoy: true,
+            met: true,
+          }).log.slice(4),
+          `an envoy, at peace: ${atPeace}`
+        ).eql(['Dialogue:declare-war.envoy', 'Acknowledge', 'Terminate']);
+        expect(
+          refusedPeace(undefined, true, false, {
+            atPeace,
+            hostile: true,
+            met: true,
+          }).log.slice(4),
+          `a meeting, at peace: ${atPeace}`
+        ).eql(['Dialogue:farewell.hostile', 'Acknowledge', 'Terminate']);
+      });
+    });
+
+    it('still tells a stranger so, envoy or not', (): void => {
+      expect(
+        refusedPeace(undefined, true, false, {
+          hostile: true,
+          envoy: true,
+        }).log.slice(4)
+      ).eql(['Dialogue:declare-war.first-contact', 'Acknowledge', 'Terminate']);
+    });
+  });
+
   it('lets a player give up its government only in a meeting with a person', (): void => {
     const offered = (human: boolean): boolean => {
       const built = position([{}, { human }]),

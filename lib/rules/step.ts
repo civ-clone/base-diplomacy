@@ -23,7 +23,12 @@ export const stepRules = (
   dependencies: Dependencies,
   rules: Pick<
     MeetingStepRules,
-    'meeting' | 'hasSenate' | 'isHuman' | 'overruled' | 'carriesOnAfterPeace'
+    | 'meeting'
+    | 'hasSenate'
+    | 'isHuman'
+    | 'overruled'
+    | 'carriesOnAfterPeace'
+    | 'envoyAudience'
   >,
   numbers: MeetingStepNumbers
 ): Step[] =>
@@ -35,6 +40,7 @@ export const stepRules = (
       isHuman: rules.isHuman,
       overruled: rules.overruled,
       carriesOnAfterPeace: rules.carriesOnAfterPeace,
+      envoyAudience: rules.envoyAudience,
       advanceTaken: (
         player: Player,
         advance: typeof Advance,
