@@ -13,6 +13,10 @@ import Player from '@civ-clone/core-player/Player';
 import { Stance } from '../lib/stance';
 import Advance from '@civ-clone/core-science/Advance';
 import { expect } from 'chai';
+import ShamPeace from '@civ-clone/library-diplomacy/Declarations/ShamPeace';
+import Terminate from '@civ-clone/core-diplomacy/Negotiation/Terminate';
+import { heldBy } from '@civ-clone/library-diplomacy/lib/holds';
+import interactionRules from '../lib/rules/interaction';
 import resolvedRules from '../lib/rules/resolved';
 import stepRules from '../lib/rules/step';
 
@@ -360,6 +364,46 @@ describe('stepRules', (): void => {
 
     expect(offered(true)).true;
     expect(offered(false)).false;
+  });
+
+  // civ-clone/web-renderer#398
+  it('records a feigned peace only for a meeting with a person', (): void => {
+    const feigned = (human: boolean): boolean => {
+      const built = position([{}, { human }]),
+        { dependencies, players, ruleRegistry } = built,
+        negotiation = new Negotiation(players[0], players[1], ruleRegistry),
+        rule = interactionRules('x', dependencies).find(
+          (rule) => rule.id() === 'x:negotiation/interaction/sham-peace'
+        )!;
+
+      dependencies.interactionRegistry.register(
+        new Peace(players[0], players[1], new Never(), ruleRegistry)
+      );
+
+      meetingFor(
+        dependencies,
+        rulesFor(built, stance({ sham: true })),
+        negotiation,
+        () => 0
+      );
+
+      rule.process(
+        Object.create(Terminate.prototype) as Terminate,
+        negotiation
+      );
+
+      return (
+        heldBy(
+          ShamPeace,
+          players[0],
+          players[1],
+          dependencies.interactionRegistry
+        ) !== null
+      );
+    };
+
+    expect(feigned(true)).true;
+    expect(feigned(false)).false;
   });
 
   // civ-clone/web-renderer#398
