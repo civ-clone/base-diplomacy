@@ -318,6 +318,54 @@ describe('stepRules', (): void => {
     expect(atHandover(plain)).to.include('DemandTribute');
   });
 
+  // civ-clone/web-renderer#398
+  it('has a player with a grudge sweeten nothing: refused, it goes to war', (): void => {
+    const grudge = refusedPeace(undefined, undefined, false, {
+        fear: 5,
+        gold: 500,
+        vendetta: true,
+      }),
+      none = refusedPeace(undefined, undefined, false, { fear: 5, gold: 500 });
+
+    expect(none.log).to.include('OfferPeaceWithGift');
+    expect(grudge.log).not.to.include('OfferPeaceWithGift');
+    expect(grudge.log[grudge.log.indexOf('Decline') + 1]).equal(
+      'Dialogue:declare-war.mobilize'
+    );
+  });
+
+  // civ-clone/web-renderer#398
+  it('has two computer players do nothing when either holds a grudge against the other', (): void => {
+    [
+      [0, 1],
+      [1, 0],
+    ].forEach(([holder, against]) => {
+      const built = position([{}, {}]),
+        { dependencies, players, ruleRegistry } = built,
+        rules = rulesFor(built, stance()),
+        meet = () =>
+          meetingFor(
+            dependencies,
+            rules,
+            new Negotiation(players[0], players[1], ruleRegistry),
+            () => 0
+          ).computer;
+
+      expect(meet()).equal('peace');
+
+      dependencies.interactionRegistry.register(
+        new Vendetta(
+          players[holder],
+          players[against],
+          new Never(),
+          ruleRegistry
+        )
+      );
+
+      expect(meet()).equal('nothing');
+    });
+  });
+
   it('sweetens a refused peace as before when the refuser is not overruled, or the ruleset has no such rule', (): void => {
     const notOverruled = refusedPeace(() => false),
       unruled = refusedPeace();

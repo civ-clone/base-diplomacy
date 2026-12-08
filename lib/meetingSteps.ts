@@ -284,8 +284,15 @@ export const meetingSteps = (
     // A refused peace, sweetened: an advance if `player` fears the other enough, then gold, then all it
     //  has if it's down to one city, and war once there's nothing left to offer.
     sweetener: Next = (negotiation) => {
-      const { player, other, stance } = meeting(negotiation),
-        ours = advancesLacked(player, other),
+      const { player, other, stance } = meeting(negotiation);
+
+      // A player with a grudge against the other offers nothing (civd `AUDIENCE.C`: each gift is behind
+      //  `!(treaties[civ][civnow] & 10)`, no Vendetta and no peace).
+      if (hasVendetta(player, other, dependencies.interactionRegistry)) {
+        return say(negotiation, 'declare-war.mobilize');
+      }
+
+      const ours = advancesLacked(player, other),
         treasury = gold(dependencies, player),
         offered = said(negotiation, OfferPeaceWithGift, player),
         tried = new Set(offered.map((offer) => offer.kind())),

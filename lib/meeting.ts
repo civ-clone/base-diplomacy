@@ -4,6 +4,7 @@ import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
 import Player from '@civ-clone/core-player/Player';
 import { Stance } from './stance';
 import { atPeace } from './standing';
+import { hasVendetta } from '@civ-clone/library-diplomacy/lib/holds';
 import isPacified from '@civ-clone/library-diplomacy/lib/isPacified';
 
 // Where a meeting has got to, kept for as long as the negotiation lasts. It isn't saved: a negotiation runs to its
@@ -40,7 +41,7 @@ export interface MeetingRules {
 
 const meetings = new WeakMap<Negotiation, Meeting>();
 
-// The computer pair's decision: war if either would go to war with the other (neither with a player the `Pacified`
+// The computer pair's decision: nothing if either holds a grudge against the other; war if either would go to war with the other (neither with a player the `Pacified`
 //  rules protect, nor one with a senate), otherwise peace. War between two at war already changes nothing; peace
 //  between two at peace still trades advances.
 const computerDecision = (
@@ -54,6 +55,15 @@ const computerDecision = (
     rules.wouldGoToWar(a, b) &&
     !isPacified(a, b, dependencies.ruleRegistry) &&
     !rules.hasSenate(a, b);
+
+  // Two with a grudge either way do nothing when they meet: no war, no peace and no advances traded (civd
+  //  `DIPLOMAC.C` `diplomacy_event()`, both `treaties[a][b] & 8` and `treaties[b][a] & 8` return).
+  if (
+    hasVendetta(player, other, dependencies.interactionRegistry) ||
+    hasVendetta(other, player, dependencies.interactionRegistry)
+  ) {
+    return 'nothing';
+  }
 
   if (wants(player, other) || wants(other, player)) {
     return atPeace(dependencies, player, other) || firstContact
