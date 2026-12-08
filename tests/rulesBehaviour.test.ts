@@ -431,21 +431,34 @@ describe('stepRules', (): void => {
     });
 
     it('has a hostile computer player declare war on an envoy, at peace or not, and only say farewell at a meeting', (): void => {
+      [true, false].forEach((atPeace) => {
+        expect(
+          refusedPeace(undefined, true, false, {
+            atPeace,
+            hostile: true,
+            envoy: true,
+            met: true,
+          }).log.slice(4),
+          `an envoy, at peace: ${atPeace}`
+        ).eql(['Dialogue:declare-war.envoy', 'Acknowledge', 'Terminate']);
+        expect(
+          refusedPeace(undefined, true, false, {
+            atPeace,
+            hostile: true,
+            met: true,
+          }).log.slice(4),
+          `a meeting, at peace: ${atPeace}`
+        ).eql(['Dialogue:farewell.hostile', 'Acknowledge', 'Terminate']);
+      });
+    });
+
+    it('still tells a stranger so, envoy or not', (): void => {
       expect(
         refusedPeace(undefined, true, false, {
-          atPeace: true,
           hostile: true,
           envoy: true,
-          met: true,
         }).log.slice(4)
-      ).eql(['Dialogue:declare-war.envoy', 'Acknowledge', 'Terminate']);
-      expect(
-        refusedPeace(undefined, true, false, {
-          atPeace: true,
-          hostile: true,
-          met: true,
-        }).log.slice(4)
-      ).eql(['Dialogue:farewell.hostile', 'Acknowledge', 'Terminate']);
+      ).eql(['Dialogue:declare-war.first-contact', 'Acknowledge', 'Terminate']);
     });
   });
 
