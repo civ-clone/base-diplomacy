@@ -13,6 +13,10 @@ import Player from '@civ-clone/core-player/Player';
 import { Stance } from '../lib/stance';
 import Advance from '@civ-clone/core-science/Advance';
 import { expect } from 'chai';
+import ShamPeace from '@civ-clone/library-diplomacy/Declarations/ShamPeace';
+import Terminate from '@civ-clone/core-diplomacy/Negotiation/Terminate';
+import { heldBy } from '@civ-clone/library-diplomacy/lib/holds';
+import interactionRules from '../lib/rules/interaction';
 import resolvedRules from '../lib/rules/resolved';
 import stepRules from '../lib/rules/step';
 
@@ -316,6 +320,122 @@ describe('stepRules', (): void => {
     expect(paid.log).to.include('OfferPeaceWithGift');
     expect(atHandover(paid)).eql(['Terminate']);
     expect(atHandover(plain)).to.include('DemandTribute');
+  });
+
+  // civ-clone/web-renderer#398
+  it('has a player with a grudge sweeten nothing: refused, it goes to war', (): void => {
+    const grudge = refusedPeace(undefined, undefined, false, {
+        fear: 5,
+        gold: 500,
+        vendetta: true,
+      }),
+      none = refusedPeace(undefined, undefined, false, { fear: 5, gold: 500 });
+
+    expect(none.log).to.include('OfferPeaceWithGift');
+    expect(grudge.log).not.to.include('OfferPeaceWithGift');
+    expect(grudge.log[grudge.log.indexOf('Decline') + 1]).equal(
+      'Dialogue:declare-war.mobilize'
+    );
+  });
+
+  // civ-clone/web-renderer#398
+  it('lets a player give up its government only in a meeting with a person', (): void => {
+    const offered = (human: boolean): boolean => {
+      const built = position([{}, { human }]),
+        { dependencies, players, ruleRegistry } = built;
+      let given = false;
+
+      meetingFor(
+        dependencies,
+        {
+          ...rulesFor(built, stance()),
+          stance: (player, other, random, changeGovernment) => {
+            given = changeGovernment !== null;
+
+            return stance();
+          },
+        },
+        new Negotiation(players[0], players[1], ruleRegistry),
+        () => 0
+      );
+
+      return given;
+    };
+
+    expect(offered(true)).true;
+    expect(offered(false)).false;
+  });
+
+  // civ-clone/web-renderer#398
+  it('records a feigned peace only for a meeting with a person', (): void => {
+    const feigned = (human: boolean): boolean => {
+      const built = position([{}, { human }]),
+        { dependencies, players, ruleRegistry } = built,
+        negotiation = new Negotiation(players[0], players[1], ruleRegistry),
+        rule = interactionRules('x', dependencies).find(
+          (rule) => rule.id() === 'x:negotiation/interaction/sham-peace'
+        )!;
+
+      dependencies.interactionRegistry.register(
+        new Peace(players[0], players[1], new Never(), ruleRegistry)
+      );
+
+      meetingFor(
+        dependencies,
+        rulesFor(built, stance({ sham: true })),
+        negotiation,
+        () => 0
+      );
+
+      rule.process(
+        Object.create(Terminate.prototype) as Terminate,
+        negotiation
+      );
+
+      return (
+        heldBy(
+          ShamPeace,
+          players[0],
+          players[1],
+          dependencies.interactionRegistry
+        ) !== null
+      );
+    };
+
+    expect(feigned(true)).true;
+    expect(feigned(false)).false;
+  });
+
+  // civ-clone/web-renderer#398
+  it('has two computer players do nothing when either holds a grudge against the other', (): void => {
+    [
+      [0, 1],
+      [1, 0],
+    ].forEach(([holder, against]) => {
+      const built = position([{}, {}]),
+        { dependencies, players, ruleRegistry } = built,
+        rules = rulesFor(built, stance()),
+        meet = () =>
+          meetingFor(
+            dependencies,
+            rules,
+            new Negotiation(players[0], players[1], ruleRegistry),
+            () => 0
+          ).computer;
+
+      expect(meet()).equal('peace');
+
+      dependencies.interactionRegistry.register(
+        new Vendetta(
+          players[holder],
+          players[against],
+          new Never(),
+          ruleRegistry
+        )
+      );
+
+      expect(meet()).equal('nothing');
+    });
   });
 
   it('sweetens a refused peace as before when the refuser is not overruled, or the ruleset has no such rule', (): void => {
