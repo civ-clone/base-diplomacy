@@ -79,9 +79,8 @@ export interface MeetingStepNumbers {
   advanceGiftFear: number;
   // How many `goldUnit`s it sweetens a refused peace with, for its fear (none below 0).
   goldGift: (fear: number) => number;
-  // At a border meeting, a computer player at peace that fears the other more than this ends the meeting once the
-  //  knowledge is swapped, with no hand-over, so no tribute can be demanded of it (civ-clone/web-renderer#1797). Not
-  //  given, it always hands over.
+  // At a border meeting, a computer player at peace that fears the other more than this says nothing but the knowledge
+  //  it swaps: no welcome, no hand-over (civ-clone/web-renderer#1797). Not given, it always says them.
   quietFear?: number;
 }
 
@@ -194,6 +193,20 @@ export const meetingSteps = (
         ruleRegistry
       ),
     // What the computer player says next, after its greeting and after each answer.
+    // At a border meeting, a computer player at peace and not hostile that fears the other more than `quietFear` says
+    //  nothing but the knowledge it swaps: no welcome, and the meeting ends once that's done (civd `AUDIENCE.C` ~278:
+    //  `if (y == 0 && mode == 0 && (treaties & 2) && k > 2) goto cleanup;`, before the call to cancel a treaty).
+    quiet = (negotiation: Negotiation): boolean => {
+      const { stance } = meeting(negotiation);
+
+      return (
+        numbers.quietFear !== undefined &&
+        stance.atPeace &&
+        !stance.hostile &&
+        stance.fear > numbers.quietFear &&
+        rules.envoyAudience?.(negotiation) !== true
+      );
+    },
     nextTopic: Next = (negotiation) => {
       const { player, other, stance } = meeting(negotiation),
         theirs = advancesLacked(other, player),
@@ -210,6 +223,11 @@ export const meetingSteps = (
       ) {
         // What it offers: what it knows and the other doesn't (civ-clone/web-renderer#453).
         return new ExchangeKnowledge(ours, player, negotiation, ruleRegistry);
+      }
+
+      // Nothing more from a quiet one (`quiet`).
+      if (quiet(negotiation)) {
+        return end(negotiation, player);
       }
 
       // A call to cancel a treaty with `player`'s enemy.
@@ -293,17 +311,6 @@ export const meetingSteps = (
         }
 
         return say(negotiation, 'farewell.hostile');
-      }
-
-      // At a border meeting, a computer player at peace that fears the other enough leaves once the knowledge is
-      //  swapped (civd `AUDIENCE.C` ~278: `if (y == 0 && mode == 0 && (treaties & 2) && k > 2) goto cleanup;`).
-      if (
-        stance.atPeace &&
-        !envoy &&
-        numbers.quietFear !== undefined &&
-        stance.fear > numbers.quietFear
-      ) {
-        return end(negotiation, player);
       }
 
       // At peace already it hands over, unless an envoy asked for the audience, and the peace hasn't been offered
@@ -484,6 +491,11 @@ export const meetingSteps = (
 
           if (computer !== null) {
             return say(negotiation, `computer.${computer}`);
+          }
+
+          // A quiet computer player goes straight to the knowledge it swaps (`quiet`).
+          if (quiet(negotiation)) {
+            return nextTopic(negotiation);
           }
 
           if (hasVendetta(player, other, dependencies.interactionRegistry)) {

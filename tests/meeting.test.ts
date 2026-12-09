@@ -279,21 +279,18 @@ describe('meetingSteps', (): void => {
     ).eql([...handover, 'Terminate']);
   });
 
-  it('ends a border meeting at peace without the hand-over where the leader fears enough (#1797)', (): void => {
+  it('has a leader at peace that fears enough say nothing at a border meeting, but at an audience (#1797)', (): void => {
     const quiet = {
       stance: { atPeace: true, fear: 3 },
       extraNumbers: { quietFear: 2 },
     };
 
-    expect(run(true, false, quiet)).eql([
-      'Initiate',
-      'Accept',
-      'Dialogue:welcome.peace',
-      'Acknowledge',
-      'Terminate',
-    ]);
+    expect(run(true, false, quiet)).eql(['Initiate', 'Accept', 'Terminate']);
     expect(
       run(true, false, { ...quiet, stance: { atPeace: true, fear: 2 } })
     ).eql([...handover, 'Terminate']);
+    expect(
+      run(true, false, { ...quiet, extraRules: { envoyAudience: () => true } })
+    ).to.include('Dialogue:welcome.peace');
   });
 });
