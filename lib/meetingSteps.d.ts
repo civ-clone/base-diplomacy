@@ -13,6 +13,7 @@ export interface MeetingStepRules {
   overruled?: (player: Player, other: Player) => boolean;
   carriesOnAfterPeace?: boolean;
   envoyAudience?: (negotiation: Negotiation) => boolean;
+  mayDemand?: (negotiation: Negotiation) => boolean;
   advanceTaken: (
     player: Player,
     advance: typeof Advance,
@@ -26,6 +27,7 @@ export interface MeetingStepNumbers {
   goldUnit: number;
   advanceGiftFear: number;
   goldGift: (fear: number) => number;
+  quietFear?: number;
 }
 export declare const meetingSteps: (
   dependencies: Dependencies,

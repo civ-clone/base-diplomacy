@@ -54,6 +54,9 @@ export interface MeetingStepRules {
   //  again: refused, with no senate to overrule it, the offer is sweetened as any refused peace is, and it's war if
   //  that is refused too. Not given, no meeting is one.
   envoyAudience?: (negotiation: Negotiation) => boolean;
+  // Whether the other player may demand tribute once the computer player hands over, as Civilization offers the
+  //  demand only 16 turns after the two last met (civ-clone/web-renderer#1790). Not given, it always may.
+  mayDemand?: (negotiation: Negotiation) => boolean;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -76,6 +79,9 @@ export interface MeetingStepNumbers {
   advanceGiftFear: number;
   // How many `goldUnit`s it sweetens a refused peace with, for its fear (none below 0).
   goldGift: (fear: number) => number;
+  // At a border meeting, a computer player at peace that fears the other more than this says no more once the
+  //  knowledge is swapped: no welcome, no hand-over (civ-clone/web-renderer#1797). Not given, it always hands over.
+  quietFear?: number;
 }
 
 // A meeting between a computer player and another (civ-clone/web-renderer#427). The computer player, the first of the
@@ -288,6 +294,17 @@ export const meetingSteps = (
         return say(negotiation, 'farewell.hostile');
       }
 
+      // At a border meeting, a computer player at peace that fears the other enough leaves once the knowledge is
+      //  swapped (civd `AUDIENCE.C` ~278: `if (y == 0 && mode == 0 && (treaties & 2) && k > 2) goto cleanup;`).
+      if (
+        stance.atPeace &&
+        !envoy &&
+        numbers.quietFear !== undefined &&
+        stance.fear > numbers.quietFear
+      ) {
+        return end(negotiation, player);
+      }
+
       // At peace already it hands over, unless an envoy asked for the audience, and the peace hasn't been offered
       //  in it yet (civd `AUDIENCE.C` ~392: `if ((treaties & 2) && mode == 0) goto closing;`).
       if (
@@ -375,6 +392,10 @@ export const meetingSteps = (
       const { player, other, stance } = meeting(negotiation);
 
       if (rules.hasSenate(other, player)) {
+        return null;
+      }
+
+      if (rules.mayDemand?.(negotiation) === false) {
         return null;
       }
 
@@ -592,17 +613,33 @@ export const meetingSteps = (
               end(negotiation, meeting(negotiation).other);
         },
       ],
-      // The computer player answers the other's demand: it pays if what it would give comes to anything.
+      // The computer player answers the other's demand: it pays if what it would give comes to anything. Otherwise,
+      //  one that came hostile, however it was calmed, takes the demand as a provocation and declares war; one that
+      //  didn't ignores it (civd `AUDIENCE.C` ~551-571: `g = y` at ~175; civ-clone/web-renderer#1789).
       [
         (negotiation) => theOtherDemanded(negotiation) !== null,
         (negotiation) => {
           const demand = theOtherDemanded(negotiation)!,
             tribute = demand.tribute(),
-            { player } = meeting(negotiation);
+            { player, stance } = meeting(negotiation);
 
-          return tribute instanceof Gold && tribute.value() > 0
-            ? new Accept(player, demand as unknown as Proposal, ruleRegistry)
-            : new Decline(player, demand as unknown as Proposal, ruleRegistry);
+          if (tribute instanceof Gold && tribute.value() > 0) {
+            return new Accept(
+              player,
+              demand as unknown as Proposal,
+              ruleRegistry
+            );
+          }
+
+          if (stance.wasHostile) {
+            return say(negotiation, 'declare-war.provoked');
+          }
+
+          return new Decline(
+            player,
+            demand as unknown as Proposal,
+            ruleRegistry
+          );
         },
       ],
     ];
