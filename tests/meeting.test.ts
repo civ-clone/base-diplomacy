@@ -4,9 +4,12 @@ import {
   MeetingStepRules,
   meetingSteps,
 } from '../lib/meetingSteps';
+import Accept from '@civ-clone/core-diplomacy/Proposal/Accept';
 import Criterion from '@civ-clone/core-rule/Criterion';
+import Decline from '@civ-clone/core-diplomacy/Proposal/Decline';
 import Dialogue from '@civ-clone/core-diplomacy/Negotiation/Dialogue';
 import Effect from '@civ-clone/core-rule/Effect';
+import Gold from '@civ-clone/base-city-yield-gold/Gold';
 import { IAction } from '@civ-clone/core-diplomacy/Negotiation/Action';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
 import Player from '@civ-clone/core-player/Player';
@@ -292,5 +295,100 @@ describe('meetingSteps', (): void => {
     expect(
       run(true, false, { ...quiet, extraRules: { envoyAudience: () => true } })
     ).to.include('Dialogue:welcome.peace');
+  });
+});
+
+describe('a call to war (civ-clone/web-renderer#1788)', (): void => {
+  // The answer that costs the other player nothing comes first: receiving the emissary, then refusing the call.
+  // What the meeting's own rows offer at each step, the other player's answers taken in turn, and the first offered
+  //  otherwise. Read from the rows rather than `nextSteps()`, whose own `Terminate` when nothing applies would hide a
+  //  missing row.
+  const call = (gift: Gold | null, answers: string[]): string[][] => {
+    const { dependencies, players, rules, ruleRegistry } = setup(true, false),
+      third = new Player(ruleRegistry),
+      steps = meetingSteps(
+        dependencies,
+        {
+          // No stance is worked out for a call to war.
+          meeting: (): never => {
+            throw new Error('A call to war has no stance.');
+          },
+          hasSenate: rules.hasSenate,
+          advanceTaken: () => {
+            throw new Error('Nothing is exchanged here.');
+          },
+          takenBy,
+          warCall: () => ({ against: third, gift }),
+        },
+        numbers
+      ),
+      negotiation = new Negotiation(players[0], players[1], ruleRegistry),
+      log: string[][] = [],
+      wanted = [...answers];
+
+    for (let i = 0; i < 10 && !negotiation.terminated(); i++) {
+      const offered = steps
+        .filter(
+          ([applies, next]) =>
+            applies(negotiation) && next(negotiation) !== null
+        )
+        .map(([, next]) => next(negotiation)!);
+
+      log.push(offered.map((step) => step.constructor.name));
+
+      if (offered.length === 0) {
+        break;
+      }
+
+      const preferred = offered.find(
+          (step) => step.constructor.name === wanted[0]
+        ),
+        chosen = preferred ?? offered[0];
+
+      if (preferred) {
+        wanted.shift();
+      }
+
+      expect(chosen.by()).equal(
+        chosen instanceof Accept || chosen instanceof Decline
+          ? players[1]
+          : players[0]
+      );
+
+      negotiation.proceed(chosen);
+    }
+
+    return log;
+  };
+
+  it('asks for gold offered, refusal first, and ends with the answer, either way', (): void => {
+    (['Accept', 'Decline'] as const).forEach((answer) =>
+      expect(call(new Gold(150), ['Accept', answer])).eql([
+        ['Initiate'],
+        ['Accept', 'Decline'],
+        ['JoinWarWithGift'],
+        ['Decline', 'Accept'],
+        ['Terminate'],
+      ])
+    );
+  });
+
+  it('asks with no gold as a plain call to war', (): void => {
+    expect(call(null, ['Accept', 'Accept'])).eql([
+      ['Initiate'],
+      ['Accept', 'Decline'],
+      ['JoinWar'],
+      ['Decline', 'Accept'],
+      ['Terminate'],
+    ]);
+  });
+
+  // Even from a leader that would declare war at a meeting it opened: no stance is worked out.
+  it('goes without a word when the emissary is turned away', (): void => {
+    expect(call(null, ['Decline'])).eql([
+      ['Initiate'],
+      ['Accept', 'Decline'],
+      ['Terminate'],
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { Meeting } from './meeting';
 import Advance from '@civ-clone/core-science/Advance';
 import Dependencies from './Dependencies';
+import Gold from '@civ-clone/base-city-yield-gold/Gold';
 import { IAction } from '@civ-clone/core-diplomacy/Negotiation/Action';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
 import Player from '@civ-clone/core-player/Player';
@@ -14,12 +15,17 @@ export interface MeetingStepRules {
   carriesOnAfterPeace?: boolean;
   envoyAudience?: (negotiation: Negotiation) => boolean;
   mayDemand?: (negotiation: Negotiation) => boolean;
+  warCall?: (negotiation: Negotiation) => WarCallTerms | null;
   advanceTaken: (
     player: Player,
     advance: typeof Advance,
     negotiation: Negotiation
   ) => IAction;
   takenBy: (proposal: any, player: Player) => typeof Advance | null;
+}
+export interface WarCallTerms {
+  against: Player;
+  gift: Gold | null;
 }
 export interface MeetingStepNumbers {
   openKnowledge: number;

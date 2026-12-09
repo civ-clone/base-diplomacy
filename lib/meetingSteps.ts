@@ -14,6 +14,8 @@ import ExchangeKnowledge from '@civ-clone/library-diplomacy/Proposals/ExchangeKn
 import Gold from '@civ-clone/base-city-yield-gold/Gold';
 import { IAction } from '@civ-clone/core-diplomacy/Negotiation/Action';
 import Initiate from '@civ-clone/core-diplomacy/Negotiation/Initiate';
+import JoinWar from '@civ-clone/library-diplomacy/Proposals/JoinWar';
+import JoinWarWithGift from '@civ-clone/library-diplomacy/Proposals/JoinWarWithGift';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
 import OfferPeace from '@civ-clone/library-diplomacy/Proposals/OfferPeace';
 import OfferPeaceWithGift from '@civ-clone/library-diplomacy/Proposals/OfferPeaceWithGift';
@@ -57,6 +59,12 @@ export interface MeetingStepRules {
   // Whether the other player may demand tribute once the computer player hands over, as Civilization offers the
   //  demand only 16 turns after the two last met (civ-clone/web-renderer#1790). Not given, it always may.
   mayDemand?: (negotiation: Negotiation) => boolean;
+  // The call to war the meeting is held for, if it is one: the leader asks the other to declare war on `against`,
+  //  with `gift` if it offers gold, and the meeting ends with the answer (civd `DIPLOMAC.C` ~66-114,
+  //  civ-clone/web-renderer#1788). No greeting, and nothing is said or declared if the emissary is turned away.
+  //  Asked until the call is made, so it must answer the same for the whole negotiation: keyed to the negotiation,
+  //  not to what may change in it. Not given, no meeting is one.
+  warCall?: (negotiation: Negotiation) => WarCallTerms | null;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -65,6 +73,12 @@ export interface MeetingStepRules {
   ) => IAction;
   // What it took in an accepted exchange (`exchanged`'s `takenBy`).
   takenBy: (proposal: any, player: Player) => typeof Advance | null;
+}
+
+// What a leader's call to war asks (`MeetingStepRules.warCall`): `gift` is null for a call with no gold.
+export interface WarCallTerms {
+  against: Player;
+  gift: Gold | null;
 }
 
 // A ruleset's numbers for a meeting.
@@ -183,6 +197,26 @@ export const meetingSteps = (
       tribute.tribute() instanceof Gold,
     say = (negotiation: Negotiation, key: string): IAction =>
       new Dialogue(meeting(negotiation).player, key, negotiation, ruleRegistry),
+    warCall = (negotiation: Negotiation): WarCallTerms | null =>
+      rules.warCall?.(negotiation) ?? null,
+    // The leader's call to war, just made.
+    warCallMade = (negotiation: Negotiation): boolean => {
+      const action = last(negotiation);
+
+      return (
+        action instanceof JoinWar && action.by() === negotiation.players()[0]
+      );
+    },
+    // The other player's answer to it.
+    warCallAnswered = (negotiation: Negotiation): boolean => {
+      const action = last(negotiation);
+
+      return (
+        action instanceof Resolution &&
+        action.proposal() instanceof JoinWar &&
+        action.proposal().by() === negotiation.players()[0]
+      );
+    },
     end = (negotiation: Negotiation, by: Player): IAction =>
       new Terminate(by, negotiation, ruleRegistry),
     // The other player turning down what the computer player just proposed.
@@ -473,9 +507,51 @@ export const meetingSteps = (
             ruleRegistry
           ),
       ],
+      // A call to war: the emissary received asks, and either answer ends the meeting; turned away, it goes. Once
+      //  the call is made, the answers and the end follow from it, not from `warCall`. Refusing costs nothing, so it
+      //  comes first (civ-clone/web-renderer#674).
+      [
+        (negotiation) =>
+          warCall(negotiation) !== null &&
+          lastWas(negotiation, Accept, Initiate),
+        (negotiation) => {
+          const { against, gift } = warCall(negotiation)!,
+            [leader] = negotiation.players();
+
+          return gift === null
+            ? new JoinWar(against, leader, negotiation, ruleRegistry)
+            : new JoinWarWithGift(
+                against,
+                gift,
+                leader,
+                negotiation,
+                ruleRegistry
+              );
+        },
+      ],
+      ...[Decline, Accept].map(
+        (Answer): MeetingStep => [
+          (negotiation) => warCallMade(negotiation),
+          (negotiation) =>
+            new Answer(
+              negotiation.players()[1],
+              last(negotiation)! as unknown as Proposal,
+              ruleRegistry
+            ),
+        ]
+      ),
+      [
+        (negotiation) =>
+          warCallAnswered(negotiation) ||
+          (warCall(negotiation) !== null &&
+            lastWas(negotiation, Decline, Initiate)),
+        (negotiation) => end(negotiation, negotiation.players()[0]),
+      ],
       // Turning the emissary away doesn't stop a hostile computer player declaring war.
       [
-        (negotiation) => lastWas(negotiation, Decline, Initiate),
+        (negotiation) =>
+          warCall(negotiation) === null &&
+          lastWas(negotiation, Decline, Initiate),
         (negotiation) => {
           const { computer, player, stance } = meeting(negotiation);
 
@@ -485,7 +561,9 @@ export const meetingSteps = (
         },
       ],
       [
-        (negotiation) => lastWas(negotiation, Accept, Initiate),
+        (negotiation) =>
+          warCall(negotiation) === null &&
+          lastWas(negotiation, Accept, Initiate),
         (negotiation) => {
           const { computer, other, player, stance } = meeting(negotiation);
 
