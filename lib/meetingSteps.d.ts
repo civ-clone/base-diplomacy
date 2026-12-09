@@ -15,11 +15,6 @@ export interface MeetingStepRules {
   carriesOnAfterPeace?: boolean;
   envoyAudience?: (negotiation: Negotiation) => boolean;
   mayDemand?: (negotiation: Negotiation) => boolean;
-  /**
-   * The call to war the meeting is held for, if it is one: the leader asks the other to declare war on `against`,
-   *  with `gift` if it offers gold, and the meeting ends with the answer (civd `DIPLOMAC.C` ~66-114,
-   *  civ-clone/web-renderer#1788). No greeting, and nothing is said or declared if the emissary is turned away.
-   */
   warCall?: (negotiation: Negotiation) => WarCallTerms | null;
   advanceTaken: (
     player: Player,
@@ -28,7 +23,6 @@ export interface MeetingStepRules {
   ) => IAction;
   takenBy: (proposal: any, player: Player) => typeof Advance | null;
 }
-/** What a leader's call to war asks (`MeetingStepRules.warCall`). */
 export interface WarCallTerms {
   against: Player;
   gift: Gold | null;
