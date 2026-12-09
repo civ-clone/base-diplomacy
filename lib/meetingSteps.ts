@@ -79,8 +79,9 @@ export interface MeetingStepNumbers {
   advanceGiftFear: number;
   // How many `goldUnit`s it sweetens a refused peace with, for its fear (none below 0).
   goldGift: (fear: number) => number;
-  // At a border meeting, a computer player at peace that fears the other more than this says no more once the
-  //  knowledge is swapped: no welcome, no hand-over (civ-clone/web-renderer#1797). Not given, it always hands over.
+  // At a border meeting, a computer player at peace that fears the other more than this ends the meeting once the
+  //  knowledge is swapped, with no hand-over, so no tribute can be demanded of it (civ-clone/web-renderer#1797). Not
+  //  given, it always hands over.
   quietFear?: number;
 }
 
