@@ -30,6 +30,7 @@ export const stepRules = (
     | 'carriesOnAfterPeace'
     | 'envoyAudience'
     | 'mayDemand'
+    | 'warCall'
   >,
   numbers: MeetingStepNumbers
 ): Step[] =>
@@ -43,6 +44,7 @@ export const stepRules = (
       carriesOnAfterPeace: rules.carriesOnAfterPeace,
       envoyAudience: rules.envoyAudience,
       mayDemand: rules.mayDemand,
+      warCall: rules.warCall,
       advanceTaken: (
         player: Player,
         advance: typeof Advance,

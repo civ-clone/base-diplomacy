@@ -17,6 +17,7 @@ export declare const stepRules: (
     | 'carriesOnAfterPeace'
     | 'envoyAudience'
     | 'mayDemand'
+    | 'warCall'
   >,
   numbers: MeetingStepNumbers
 ) => Step[];

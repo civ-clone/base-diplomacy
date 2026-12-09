@@ -14,6 +14,8 @@ import ExchangeKnowledge from '@civ-clone/library-diplomacy/Proposals/ExchangeKn
 import Gold from '@civ-clone/base-city-yield-gold/Gold';
 import { IAction } from '@civ-clone/core-diplomacy/Negotiation/Action';
 import Initiate from '@civ-clone/core-diplomacy/Negotiation/Initiate';
+import JoinWar from '@civ-clone/library-diplomacy/Proposals/JoinWar';
+import JoinWarWithGift from '@civ-clone/library-diplomacy/Proposals/JoinWarWithGift';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
 import OfferPeace from '@civ-clone/library-diplomacy/Proposals/OfferPeace';
 import OfferPeaceWithGift from '@civ-clone/library-diplomacy/Proposals/OfferPeaceWithGift';
@@ -57,6 +59,12 @@ export interface MeetingStepRules {
   // Whether the other player may demand tribute once the computer player hands over, as Civilization offers the
   //  demand only 16 turns after the two last met (civ-clone/web-renderer#1790). Not given, it always may.
   mayDemand?: (negotiation: Negotiation) => boolean;
+  /**
+   * The call to war the meeting is held for, if it is one: the leader asks the other to declare war on `against`,
+   *  with `gift` if it offers gold, and the meeting ends with the answer (civd `DIPLOMAC.C` ~66-114,
+   *  civ-clone/web-renderer#1788). No greeting, and nothing is said or declared if the emissary is turned away.
+   */
+  warCall?: (negotiation: Negotiation) => WarCallTerms | null;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -68,6 +76,12 @@ export interface MeetingStepRules {
 }
 
 // A ruleset's numbers for a meeting.
+/** What a leader's call to war asks (`MeetingStepRules.warCall`). */
+export interface WarCallTerms {
+  against: Player;
+  gift: Gold | null;
+}
+
 export interface MeetingStepNumbers {
   // The computer player offers knowledge while it knows this many advances or fewer, or isn't hostile.
   openKnowledge: number;
@@ -183,6 +197,8 @@ export const meetingSteps = (
       tribute.tribute() instanceof Gold,
     say = (negotiation: Negotiation, key: string): IAction =>
       new Dialogue(meeting(negotiation).player, key, negotiation, ruleRegistry),
+    warCall = (negotiation: Negotiation): WarCallTerms | null =>
+      rules.warCall?.(negotiation) ?? null,
     end = (negotiation: Negotiation, by: Player): IAction =>
       new Terminate(by, negotiation, ruleRegistry),
     // The other player turning down what the computer player just proposed.
@@ -473,9 +489,52 @@ export const meetingSteps = (
             ruleRegistry
           ),
       ],
+      // A call to war: the emissary received asks, and either answer ends the meeting; turned away, it goes.
+      [
+        (negotiation) =>
+          warCall(negotiation) !== null &&
+          lastWas(negotiation, Accept, Initiate),
+        (negotiation) => {
+          const { against, gift } = warCall(negotiation)!,
+            [leader] = negotiation.players();
+
+          return gift === null
+            ? new JoinWar(against, leader, negotiation, ruleRegistry)
+            : new JoinWarWithGift(
+                against,
+                gift,
+                leader,
+                negotiation,
+                ruleRegistry
+              );
+        },
+      ],
+      ...[Accept, Decline].map(
+        (Answer): MeetingStep => [
+          (negotiation) =>
+            warCall(negotiation) !== null &&
+            last(negotiation) instanceof JoinWar,
+          (negotiation) =>
+            new Answer(
+              negotiation.players()[1],
+              last(negotiation)! as unknown as Proposal,
+              ruleRegistry
+            ),
+        ]
+      ),
+      [
+        (negotiation) =>
+          warCall(negotiation) !== null &&
+          (lastWas(negotiation, Decline, Initiate) ||
+            lastWas(negotiation, Accept, JoinWar) ||
+            lastWas(negotiation, Decline, JoinWar)),
+        (negotiation) => end(negotiation, negotiation.players()[0]),
+      ],
       // Turning the emissary away doesn't stop a hostile computer player declaring war.
       [
-        (negotiation) => lastWas(negotiation, Decline, Initiate),
+        (negotiation) =>
+          warCall(negotiation) === null &&
+          lastWas(negotiation, Decline, Initiate),
         (negotiation) => {
           const { computer, player, stance } = meeting(negotiation);
 
@@ -485,7 +544,9 @@ export const meetingSteps = (
         },
       ],
       [
-        (negotiation) => lastWas(negotiation, Accept, Initiate),
+        (negotiation) =>
+          warCall(negotiation) === null &&
+          lastWas(negotiation, Accept, Initiate),
         (negotiation) => {
           const { computer, other, player, stance } = meeting(negotiation);
 
