@@ -54,6 +54,9 @@ export interface MeetingStepRules {
   //  again: refused, with no senate to overrule it, the offer is sweetened as any refused peace is, and it's war if
   //  that is refused too. Not given, no meeting is one.
   envoyAudience?: (negotiation: Negotiation) => boolean;
+  // Whether the other player may demand tribute once the computer player hands over, as Civilization offers the
+  //  demand only 16 turns after the two last met (civ-clone/web-renderer#1790). Not given, it always may.
+  mayDemand?: (negotiation: Negotiation) => boolean;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -76,6 +79,9 @@ export interface MeetingStepNumbers {
   advanceGiftFear: number;
   // How many `goldUnit`s it sweetens a refused peace with, for its fear (none below 0).
   goldGift: (fear: number) => number;
+  // At a border meeting, a computer player at peace that fears the other more than this says nothing but the knowledge
+  //  it swaps: no welcome, no hand-over (civ-clone/web-renderer#1797). Not given, it always says them.
+  quietFear?: number;
 }
 
 // A meeting between a computer player and another (civ-clone/web-renderer#427). The computer player, the first of the
@@ -187,6 +193,20 @@ export const meetingSteps = (
         ruleRegistry
       ),
     // What the computer player says next, after its greeting and after each answer.
+    // At a border meeting, a computer player at peace and not hostile that fears the other more than `quietFear` says
+    //  nothing but the knowledge it swaps: no welcome, and the meeting ends once that's done (civd `AUDIENCE.C` ~278:
+    //  `if (y == 0 && mode == 0 && (treaties & 2) && k > 2) goto cleanup;`, before the call to cancel a treaty).
+    quiet = (negotiation: Negotiation): boolean => {
+      const { stance } = meeting(negotiation);
+
+      return (
+        numbers.quietFear !== undefined &&
+        stance.atPeace &&
+        !stance.hostile &&
+        stance.fear > numbers.quietFear &&
+        rules.envoyAudience?.(negotiation) !== true
+      );
+    },
     nextTopic: Next = (negotiation) => {
       const { player, other, stance } = meeting(negotiation),
         theirs = advancesLacked(other, player),
@@ -203,6 +223,11 @@ export const meetingSteps = (
       ) {
         // What it offers: what it knows and the other doesn't (civ-clone/web-renderer#453).
         return new ExchangeKnowledge(ours, player, negotiation, ruleRegistry);
+      }
+
+      // Nothing more from a quiet one (`quiet`).
+      if (quiet(negotiation)) {
+        return end(negotiation, player);
       }
 
       // A call to cancel a treaty with `player`'s enemy.
@@ -378,6 +403,10 @@ export const meetingSteps = (
         return null;
       }
 
+      if (rules.mayDemand?.(negotiation) === false) {
+        return null;
+      }
+
       // Nor of a computer player that has just paid for its peace.
       if (answered(negotiation, Accept, OfferPeaceWithGift)) {
         return null;
@@ -462,6 +491,11 @@ export const meetingSteps = (
 
           if (computer !== null) {
             return say(negotiation, `computer.${computer}`);
+          }
+
+          // A quiet computer player goes straight to the knowledge it swaps (`quiet`).
+          if (quiet(negotiation)) {
+            return nextTopic(negotiation);
           }
 
           if (hasVendetta(player, other, dependencies.interactionRegistry)) {
@@ -592,17 +626,33 @@ export const meetingSteps = (
               end(negotiation, meeting(negotiation).other);
         },
       ],
-      // The computer player answers the other's demand: it pays if what it would give comes to anything.
+      // The computer player answers the other's demand: it pays if what it would give comes to anything. Otherwise,
+      //  one that came hostile, however it was calmed, takes the demand as a provocation and declares war; one that
+      //  didn't ignores it (civd `AUDIENCE.C` ~551-571: `g = y` at ~175; civ-clone/web-renderer#1789).
       [
         (negotiation) => theOtherDemanded(negotiation) !== null,
         (negotiation) => {
           const demand = theOtherDemanded(negotiation)!,
             tribute = demand.tribute(),
-            { player } = meeting(negotiation);
+            { player, stance } = meeting(negotiation);
 
-          return tribute instanceof Gold && tribute.value() > 0
-            ? new Accept(player, demand as unknown as Proposal, ruleRegistry)
-            : new Decline(player, demand as unknown as Proposal, ruleRegistry);
+          if (tribute instanceof Gold && tribute.value() > 0) {
+            return new Accept(
+              player,
+              demand as unknown as Proposal,
+              ruleRegistry
+            );
+          }
+
+          if (stance.wasHostile) {
+            return say(negotiation, 'declare-war.provoked');
+          }
+
+          return new Decline(
+            player,
+            demand as unknown as Proposal,
+            ruleRegistry
+          );
         },
       ],
     ];

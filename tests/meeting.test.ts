@@ -1,5 +1,9 @@
 import { calm, knownMeeting, meetingFor, MeetingRules } from '../lib/meeting';
-import { MeetingStepNumbers, meetingSteps } from '../lib/meetingSteps';
+import {
+  MeetingStepNumbers,
+  MeetingStepRules,
+  meetingSteps,
+} from '../lib/meetingSteps';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Dialogue from '@civ-clone/core-diplomacy/Negotiation/Dialogue';
 import Effect from '@civ-clone/core-rule/Effect';
@@ -119,7 +123,22 @@ describe('meetingFor', (): void => {
 });
 
 describe('meetingSteps', (): void => {
-  const run = (humanOther: boolean, hostile: boolean): string[] => {
+  const run = (
+    humanOther: boolean,
+    hostile: boolean,
+    {
+      stance = {},
+      extraRules = {},
+      extraNumbers = {},
+      prefer = [],
+    }: {
+      stance?: Partial<Stance>;
+      extraRules?: Partial<MeetingStepRules>;
+      extraNumbers?: Partial<MeetingStepNumbers>;
+      // The other player's answers, taken in turn when offered, in place of the first answer on offer.
+      prefer?: string[];
+    } = {}
+  ): string[] => {
     const { dependencies, players, rules, ruleRegistry } = setup(
         humanOther,
         false
@@ -132,7 +151,7 @@ describe('meetingSteps', (): void => {
               dependencies,
               {
                 ...rules,
-                stance: () => ({ ...calmStance(), hostile }),
+                stance: () => ({ ...calmStance(), hostile, ...stance }),
               },
               negotiation,
               () => 0
@@ -142,10 +161,12 @@ describe('meetingSteps', (): void => {
             throw new Error('Nothing is exchanged here.');
           },
           takenBy,
+          ...extraRules,
         },
-        numbers
+        { ...numbers, ...extraNumbers }
       ),
-      log: string[] = [];
+      log: string[] = [],
+      wanted = [...prefer];
 
     ruleRegistry.register(
       ...steps.map(
@@ -165,7 +186,13 @@ describe('meetingSteps', (): void => {
     const negotiation = new Negotiation(players[0], players[1], ruleRegistry);
 
     for (let i = 0; i < 20 && !negotiation.terminated(); i++) {
-      const chosen = negotiation.nextSteps()[0];
+      const offered = negotiation.nextSteps(),
+        preferred = offered.find((step) => step.constructor.name === wanted[0]),
+        chosen = preferred ?? offered[0];
+
+      if (preferred) {
+        wanted.shift();
+      }
 
       log.push(
         chosen instanceof Dialogue
@@ -210,5 +237,60 @@ describe('meetingSteps', (): void => {
       'Acknowledge',
       'Terminate',
     ]);
+  });
+
+  // The hand-over at peace, the other player demanding tribute the computer player can't pay.
+  const handover = [
+    'Initiate',
+    'Accept',
+    'Dialogue:welcome.peace',
+    'Acknowledge',
+    'Dialogue:handover',
+  ];
+
+  it('takes a demand for nothing as a provocation from a leader that came hostile (#1789)', (): void => {
+    expect(
+      run(true, false, {
+        stance: { atPeace: true, wasHostile: true },
+        prefer: ['DemandTribute'],
+      })
+    ).eql([
+      ...handover,
+      'DemandTribute',
+      'Dialogue:declare-war.provoked',
+      'Acknowledge',
+      'Terminate',
+    ]);
+    expect(
+      run(true, false, {
+        stance: { atPeace: true },
+        prefer: ['DemandTribute'],
+      })
+    ).eql([...handover, 'DemandTribute', 'Decline', 'Terminate']);
+  });
+
+  it('offers no demand where the ruleset says none may be made (#1790)', (): void => {
+    expect(
+      run(true, false, {
+        stance: { atPeace: true },
+        extraRules: { mayDemand: () => false },
+        prefer: ['DemandTribute'],
+      })
+    ).eql([...handover, 'Terminate']);
+  });
+
+  it('has a leader at peace that fears enough say nothing at a border meeting, but at an audience (#1797)', (): void => {
+    const quiet = {
+      stance: { atPeace: true, fear: 3 },
+      extraNumbers: { quietFear: 2 },
+    };
+
+    expect(run(true, false, quiet)).eql(['Initiate', 'Accept', 'Terminate']);
+    expect(
+      run(true, false, { ...quiet, stance: { atPeace: true, fear: 2 } })
+    ).eql([...handover, 'Terminate']);
+    expect(
+      run(true, false, { ...quiet, extraRules: { envoyAudience: () => true } })
+    ).to.include('Dialogue:welcome.peace');
   });
 });
