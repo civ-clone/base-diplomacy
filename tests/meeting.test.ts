@@ -292,6 +292,13 @@ describe('meetingSteps', (): void => {
       enemy = { enemyAtPeaceWithOther: new Player(new RuleRegistry()) };
 
     expect(run(true, false, quiet)).eql([...handover, 'Terminate']);
+    // The hand-over is the other player's to demand tribute at, the reason it is given (#1938).
+    expect(run(true, false, { ...quiet, prefer: ['DemandTribute'] })).eql([
+      ...handover,
+      'DemandTribute',
+      'Decline',
+      'Terminate',
+    ]);
     expect(
       run(true, false, { ...quiet, stance: { ...quiet.stance, ...enemy } })
     ).eql([...handover, 'Terminate']);
