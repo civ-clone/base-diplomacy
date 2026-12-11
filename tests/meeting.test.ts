@@ -1,3 +1,4 @@
+import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import { calm, knownMeeting, meetingFor, MeetingRules } from '../lib/meeting';
 import {
   MeetingStepNumbers,
@@ -282,13 +283,31 @@ describe('meetingSteps', (): void => {
     ).eql([...handover, 'Terminate']);
   });
 
-  it('has a leader at peace that fears enough say nothing at a border meeting, but at an audience (#1797)', (): void => {
+  it('has a leader at peace that fears enough welcome and hand over at a border meeting, asking for nothing (#1797, #1938)', (): void => {
     const quiet = {
-      stance: { atPeace: true, fear: 3 },
-      extraNumbers: { quietFear: 2 },
-    };
+        stance: { atPeace: true, fear: 3 },
+        extraNumbers: { quietFear: 2 },
+      },
+      // An enemy at peace with the other, whom a leader that isn't quiet asks it to break with.
+      enemy = { enemyAtPeaceWithOther: new Player(new RuleRegistry()) };
 
-    expect(run(true, false, quiet)).eql(['Initiate', 'Accept', 'Terminate']);
+    expect(run(true, false, quiet)).eql([...handover, 'Terminate']);
+    // The hand-over is the other player's to demand tribute at, the reason it is given (#1938).
+    expect(run(true, false, { ...quiet, prefer: ['DemandTribute'] })).eql([
+      ...handover,
+      'DemandTribute',
+      'Decline',
+      'Terminate',
+    ]);
+    expect(
+      run(true, false, { ...quiet, stance: { ...quiet.stance, ...enemy } })
+    ).eql([...handover, 'Terminate']);
+    expect(
+      run(true, false, {
+        ...quiet,
+        stance: { ...quiet.stance, ...enemy, fear: 2 },
+      })
+    ).to.include('CancelTreaty');
     expect(
       run(true, false, { ...quiet, stance: { atPeace: true, fear: 2 } })
     ).eql([...handover, 'Terminate']);
