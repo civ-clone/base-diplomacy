@@ -227,9 +227,11 @@ export const meetingSteps = (
         ruleRegistry
       ),
     // What the computer player says next, after its greeting and after each answer.
-    // At a border meeting, a computer player at peace and not hostile that fears the other more than `quietFear` says
-    //  nothing but the knowledge it swaps: no welcome, and the meeting ends once that's done (civd `AUDIENCE.C` ~278:
-    //  `if (y == 0 && mode == 0 && (treaties & 2) && k > 2) goto cleanup;`, before the call to cancel a treaty).
+    // At a border meeting, a computer player at peace and not hostile that fears the other more than `quietFear` asks
+    //  for nothing: past its welcome and the knowledge it swaps, it hands over (civd `AUDIENCE.C` ~278:
+    //  `if (y == 0 && mode == 0 && (treaties & 2) && k > 2) goto cleanup;`, before the call to cancel a treaty). civd
+    //  closes the audience there without a word, but a meeting always welcomes and hands over, so the other may still
+    //  make demands of it (civ-clone/web-renderer#1938).
     quiet = (negotiation: Negotiation): boolean => {
       const { stance } = meeting(negotiation);
 
@@ -259,9 +261,9 @@ export const meetingSteps = (
         return new ExchangeKnowledge(ours, player, negotiation, ruleRegistry);
       }
 
-      // Nothing more from a quiet one (`quiet`).
+      // Nothing asked for by a quiet one (`quiet`): it hands over.
       if (quiet(negotiation)) {
-        return end(negotiation, player);
+        return conclusion(negotiation);
       }
 
       // A call to cancel a treaty with `player`'s enemy.
@@ -569,11 +571,6 @@ export const meetingSteps = (
 
           if (computer !== null) {
             return say(negotiation, `computer.${computer}`);
-          }
-
-          // A quiet computer player goes straight to the knowledge it swaps (`quiet`).
-          if (quiet(negotiation)) {
-            return nextTopic(negotiation);
           }
 
           if (hasVendetta(player, other, dependencies.interactionRegistry)) {
