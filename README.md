@@ -23,9 +23,11 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   just before) whether `player` was made to declare it; `makePeace` (which ends a ceasefire), `makeCeasefire`,
   `makeAlliance` (an `Alliance` beside a `Peace`, so the pair stays at peace when `cancelAlliance` ends it;
   `cancelAlliance` with no alliance does nothing) and `activeDeclarations`.
-- `lib/embassy`: `hasEmbassy(dependencies, player, other)`, one way: an `Embassy` `player` holds with `other`, or
-  any `HasEmbassy` rule (`Rules/HasEmbassy`) answering `true`, as a wonder that acts as an embassy with everyone
-  would.
+- `TemporaryEmbassy(holder, host, provider)`: an embassy held only while `provider` (a key its giver chooses, such
+  as a wonder's) gives it; the giver removes it when that lapses. One way, and not an `Embassy`.
+- `lib/embassy`: `hasEmbassy(dependencies, player, other)`, one way: an `Embassy` or a `TemporaryEmbassy` `player`
+  holds with `other`, or any `HasEmbassy` rule (`Rules/HasEmbassy`) answering `true`. `hasOwnEmbassy` counts only an
+  `Embassy`, the player's own (what stops a Diplomat establishing another).
 - `lib/patience`: `patience(dependencies, holder, toward)`, with `spent()`, `spend(amount?)` and `reset()`: how much of
   a computer player's patience with another is used up, kept between meetings.
 - `lib/lastContact`: `lastContact(dependencies, player, other)` and `recordContact(dependencies, player, other,
