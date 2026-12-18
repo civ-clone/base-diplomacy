@@ -1,4 +1,5 @@
 import { Meeting } from './meeting';
+import { MeetingDeals } from './meetingDeals';
 import Advance from '@civ-clone/core-science/Advance';
 import Dependencies from './Dependencies';
 import Gold from '@civ-clone/base-city-yield-gold/Gold';
@@ -16,6 +17,7 @@ export interface MeetingStepRules {
   envoyAudience?: (negotiation: Negotiation) => boolean;
   mayDemand?: (negotiation: Negotiation) => boolean;
   warCall?: (negotiation: Negotiation) => WarCallTerms | null;
+  deals?: MeetingDeals;
   advanceTaken: (
     player: Player,
     advance: typeof Advance,
