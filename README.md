@@ -51,7 +51,13 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   and what comes next, for the ruleset to make `Step` rules of. Given `rules.isHuman`, no row applies to a meeting a
   person opened (`lib/personLed`), so a ruleset can register these beside `personMeetingSteps`. Given
   `rules.overruled`, a player whose senate overrules it has a refused peace signed for it (`overruled`, then
-  `<prefix>:proposal/resolved/overruled`), with nothing more offered.
+  `<prefix>:proposal/resolved/overruled`), with nothing more offered. Given `rules.deals`, each proposal puts a deal,
+  which gives what is agreed as it's accepted: the ruleset's `Resolved` rules mustn't give it again, so don't give
+  `deals` to a ruleset that uses `lib/rules/resolved`. A deal that can't be carried out when it's accepted is recorded
+  `Lapsed`, and ends the meeting.
+- `lib/meetingDeals`: `meetingDeals({ ruleRegistry })`, the deals for `rules.deals`: peace (with gifts), tribute, an
+  exchange of knowledge, cancelling a treaty and a call to war. Each is `null`, to put none, in a game without every
+  kind of term it needs (`TermInRules`).
 - `lib/knowledge`: `advancesLacked` and `give`.
 - `lib/exchanged`: `recordTaken` and `takenBy`, what each player took in an exchange of knowledge.
 - `Records/PatienceRecord` and `Records/LastContactRecord`: the saved records behind `patience` and `lastContact`,
@@ -62,6 +68,7 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
 
 - `lib/rules/*`: rule assemblers, which build a ruleset's rules with its own id prefix (`<prefix>:...`) and numbers,
   rule for rule as civ1-diplomacy's: `expiredRules`, `interactionRules`, `stepRules`, `mayNegotiateRules` (with
-  `MeetingSpacing`), `turnStartRules`, `resolvedRules`, `detonatedRules` and `movedRules`.
+  `MeetingSpacing`), `turnStartRules`, `resolvedRules`, `detonatedRules` and `movedRules`. `lib/rules/terms` gives a
+  deal's peace, and its end to a treaty, for a ruleset that has those terms.
 
 A library: it registers no rules. See `civ1-diplomacy` for Civilization's.

@@ -1,4 +1,5 @@
 import { Meeting } from './meeting';
+import { MeetingDeals } from './meetingDeals';
 import { personLed } from './personLed';
 import { advancesLacked as lacked } from './knowledge';
 import { cityCount, gold } from './standing';
@@ -65,6 +66,10 @@ export interface MeetingStepRules {
   //  Asked until the call is made, so it must answer the same for the whole negotiation: keyed to the negotiation,
   //  not to what may change in it. Not given, no meeting is one.
   warCall?: (negotiation: Negotiation) => WarCallTerms | null;
+  // The deal each proposal puts (`meetingDeals`): what is given is then given as the proposal is accepted, before the
+  //  ruleset's `Resolved` rules hear of it, so they mustn't give it too. One that can't be carried out when it is
+  //  accepted ends the meeting. Not given, or `null` for a proposal, its `Resolved` rules do it all, as they always did.
+  deals?: MeetingDeals;
   // The dialogue in which the computer player says which advance it took in an exchange of knowledge.
   advanceTaken: (
     player: Player,
@@ -218,6 +223,19 @@ export const meetingSteps = (
         action.proposal().by() === negotiation.players()[0]
       );
     },
+    demand = (
+      tribute: Advance | Gold,
+      by: Player,
+      of: Player,
+      negotiation: Negotiation
+    ): IAction =>
+      new DemandTribute(
+        tribute,
+        by,
+        negotiation,
+        ruleRegistry,
+        rules.deals?.tribute(by, of, tribute) ?? null
+      ),
     end = (negotiation: Negotiation, by: Player): IAction =>
       new Terminate(by, negotiation, ruleRegistry),
     // The other player turning down what the computer player just proposed.
@@ -259,7 +277,13 @@ export const meetingSteps = (
         ours.length > 0
       ) {
         // What it offers: what it knows and the other doesn't (civ-clone/web-renderer#453).
-        return new ExchangeKnowledge(ours, player, negotiation, ruleRegistry);
+        return new ExchangeKnowledge(
+          ours,
+          player,
+          negotiation,
+          ruleRegistry,
+          rules.deals?.exchange(player, other) ?? null
+        );
       }
 
       // Nothing asked for by a quiet one (`quiet`): it hands over.
@@ -277,7 +301,12 @@ export const meetingSteps = (
           stance.enemyAtPeaceWithOther,
           player,
           negotiation,
-          ruleRegistry
+          ruleRegistry,
+          rules.deals?.cancelTreaty(
+            player,
+            other,
+            stance.enemyAtPeaceWithOther
+          ) ?? null
         );
       }
 
@@ -290,29 +319,19 @@ export const meetingSteps = (
         stance.mode === 2 &&
         gold(dependencies, other) > stance.tribute
       ) {
-        return new DemandTribute(
-          new Gold(stance.tribute),
-          player,
-          negotiation,
-          ruleRegistry
-        );
+        return demand(new Gold(stance.tribute), player, other, negotiation);
       }
 
       // Failing tribute, an advance: the most recent of the other's that `player` lacks.
       if (tributes.length === 0 && stance.mode !== 0 && theirs.length > 0) {
-        return new DemandTribute(
-          theirs[theirs.length - 1],
-          player,
-          negotiation,
-          ruleRegistry
-        );
+        return demand(theirs[theirs.length - 1], player, other, negotiation);
       }
 
       return conclusion(negotiation);
     },
     // War or peace.
     conclusion: Next = (negotiation) => {
-      const { firstContact, player, stance } = meeting(negotiation),
+      const { firstContact, other, player, stance } = meeting(negotiation),
         envoy = rules.envoyAudience?.(negotiation) === true,
         demanded =
           said(negotiation, DemandTribute, player, goldDemanded).length > 0,
@@ -359,7 +378,12 @@ export const meetingSteps = (
         return say(negotiation, 'handover');
       }
 
-      return new OfferPeace(player, negotiation, ruleRegistry);
+      return new OfferPeace(
+        player,
+        negotiation,
+        ruleRegistry,
+        rules.deals?.peace(player, other) ?? null
+      );
     },
     // A refused peace, sweetened: an advance if `player` fears the other enough, then gold, then all it
     //  has if it's down to one city, and war once there's nothing left to offer.
@@ -382,7 +406,8 @@ export const meetingSteps = (
             gifts,
             player,
             negotiation,
-            ruleRegistry
+            ruleRegistry,
+            rules.deals?.peace(player, other, gifts) ?? null
           ),
         steps: [string, () => (Advance | Gold)[] | null][] = [
           [
@@ -455,12 +480,7 @@ export const meetingSteps = (
           Math.trunc(gold(dependencies, player) / numbers.goldUnit)
         ) * numbers.goldUnit;
 
-      return new DemandTribute(
-        new Gold(amount),
-        other,
-        negotiation,
-        ruleRegistry
-      );
+      return demand(new Gold(amount), other, player, negotiation);
     },
     theOtherDemanded = (negotiation: Negotiation): DemandTribute | null => {
       const action = last(negotiation);
@@ -519,16 +539,18 @@ export const meetingSteps = (
           lastWas(negotiation, Accept, Initiate),
         (negotiation) => {
           const { against, gift } = warCall(negotiation)!,
-            [leader] = negotiation.players();
+            [leader, called] = negotiation.players(),
+            deal = rules.deals?.joinWar(leader, called, against, gift) ?? null;
 
           return gift === null
-            ? new JoinWar(against, leader, negotiation, ruleRegistry)
+            ? new JoinWar(against, leader, negotiation, ruleRegistry, deal)
             : new JoinWarWithGift(
                 against,
                 gift,
                 leader,
                 negotiation,
-                ruleRegistry
+                ruleRegistry,
+                deal
               );
         },
       ],

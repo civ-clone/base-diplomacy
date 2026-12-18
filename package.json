@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/base-diplomacy",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Baseline diplomacy a ruleset builds its rules from: contact, standing, war and peace, a computer player's stance and the steps of a meeting, with the ruleset's own numbers.",
   "repository": "git@github.com:civ-clone/base-diplomacy.git",
   "keywords": [
@@ -48,6 +48,10 @@
   "dependencies": {
     "@civ-clone/base-city-yield-gold": "^0.1.1",
     "@civ-clone/base-civilization-barbarian": "^0.1.1",
+    "@civ-clone/base-deal-term-advance": "^0.1.0",
+    "@civ-clone/base-deal-term-end-treaty": "^0.1.0",
+    "@civ-clone/base-deal-term-gold": "^0.1.0",
+    "@civ-clone/base-deal-term-peace": "^0.1.0",
     "@civ-clone/base-diplomacy-declaration-alliance": "^0.1.0",
     "@civ-clone/base-diplomacy-declaration-ceasefire": "^0.1.0",
     "@civ-clone/base-diplomacy-declaration-peace": "^0.1.0",
@@ -59,7 +63,8 @@
     "@civ-clone/core-city": "^0.1.24",
     "@civ-clone/core-civilization": "^0.1.8",
     "@civ-clone/core-client": "^0.1.4",
-    "@civ-clone/core-diplomacy": "^0.1.9",
+    "@civ-clone/core-deal": "^0.1.0",
+    "@civ-clone/core-diplomacy": "^0.1.10",
     "@civ-clone/core-engine": "^0.1.0",
     "@civ-clone/core-government": "^0.1.6",
     "@civ-clone/core-player": "^0.1.10",
@@ -71,6 +76,14 @@
     "@civ-clone/core-turn-based-game": "^0.1.10",
     "@civ-clone/core-unit": "^0.1.29",
     "@civ-clone/core-world": "^0.1.23",
-    "@civ-clone/library-diplomacy": "^0.1.8"
+    "@civ-clone/library-diplomacy": "^0.1.10"
+  },
+  "civ-clone": {
+    "importsOnly": [
+      "@civ-clone/base-deal-term-advance",
+      "@civ-clone/base-deal-term-end-treaty",
+      "@civ-clone/base-deal-term-gold",
+      "@civ-clone/base-deal-term-peace"
+    ]
   }
 }
