@@ -59,8 +59,9 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   exchange of knowledge, cancelling a treaty and a call to war. Each is `null`, to put none, in a game without every
   kind of term it needs (`TermInRules`).
 - `lib/mayOpenTalks`: whether a player may open talks with another, by the `MayOpenTalks` rules (`Rules/MayOpenTalks`): at
-  least one answers, and all `true`. With none, nobody may, so an add-on can allow it under rules that don't. Talks a
-  person opened don't count as the two having met (`meetingFor`'s `firstContact`).
+  least one answers, and all `true`. With none, nobody may, so an add-on can allow it under rules that don't.
+- `OpenedTalks`: the `Negotiation` for talks opened that way. It's saved as its own class, so that a rule set can keep its
+  own meetings' rules out of it.
 - `lib/knowledge`: `advancesLacked` and `give`.
 - `lib/exchanged`: `recordTaken` and `takenBy`, what each player took in an exchange of knowledge.
 - `Records/PatienceRecord` and `Records/LastContactRecord`: the saved records behind `patience` and `lastContact`,

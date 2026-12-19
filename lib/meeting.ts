@@ -5,7 +5,6 @@ import Player from '@civ-clone/core-player/Player';
 import { Stance } from './stance';
 import { atPeace } from './standing';
 import { hasVendetta } from '@civ-clone/library-diplomacy/lib/holds';
-import { personLed } from './personLed';
 import isPacified from '@civ-clone/library-diplomacy/lib/isPacified';
 
 // Where a meeting has got to, kept for as long as the negotiation lasts. It isn't saved: a negotiation runs to its
@@ -17,7 +16,7 @@ export interface Meeting {
   // Two computer players meet without a parley (`wouldGoToWar`): `computer` is what they decide.
   computer: 'war' | 'peace' | 'nothing' | null;
   stance: Stance;
-  // Whether this is the first time the two have met. Talks a person opened (`personMeetingSteps`) don't count.
+  // Whether this is the first time the two have met.
   firstContact: boolean;
 }
 
@@ -94,10 +93,7 @@ export const meetingFor = (
       .getByPlayers(player, other)
       .some(
         (interaction) =>
-          interaction instanceof Negotiation &&
-          interaction !== negotiation &&
-          // Talks a person opened aren't a meeting of this kind, whatever was said in them.
-          !personLed(rules.isHuman, interaction)
+          interaction instanceof Negotiation && interaction !== negotiation
       ),
     computer = !rules.isHuman(player) && !rules.isHuman(other),
     meeting: Meeting = {
