@@ -331,7 +331,8 @@ export const meetingSteps = (
     },
     // War or peace.
     conclusion: Next = (negotiation) => {
-      const { firstContact, other, player, stance } = meeting(negotiation),
+      const { cameAtPeace, firstContact, other, player, stance } =
+          meeting(negotiation),
         envoy = rules.envoyAudience?.(negotiation) === true,
         demanded =
           said(negotiation, DemandTribute, player, goldDemanded).length > 0,
@@ -370,10 +371,15 @@ export const meetingSteps = (
       }
 
       // At peace already it hands over, unless an envoy asked for the audience, and the peace hasn't been offered
-      //  in it yet (civd `AUDIENCE.C` ~392: `if ((treaties & 2) && mode == 0) goto closing;`).
+      //  in it yet (civd `AUDIENCE.C` ~392: `if ((treaties & 2) && mode == 0) goto closing;`). One made earlier in it is
+      //  that peace, whoever's deal it was.
       if (
         stance.atPeace &&
-        !(envoy && said(negotiation, OfferPeace, player).length === 0)
+        !(
+          envoy &&
+          cameAtPeace &&
+          said(negotiation, OfferPeace, player).length === 0
+        )
       ) {
         return say(negotiation, 'handover');
       }

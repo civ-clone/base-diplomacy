@@ -1,3 +1,4 @@
+import Defeated from '@civ-clone/core-player/Rules/Defeated';
 import Dependencies from '../Dependencies';
 import MayOffer from '../../Rules/MayOffer';
 import OfferBinds from '../../Rules/OfferBinds';
@@ -9,10 +10,13 @@ export interface OfferRules {
 /**
  * What two players may offer each other outside a meeting (`lib/offers`): peace, while they aren't at peace, once they've
  *  met. A Senate accepts it for its player.
+ *
+ * Nothing here knows who is a person. Whoever runs a game with people and computer players has to say who may send whom
+ *  one, with a `MayOffer` rule of its own, as a computer player would be sent peace without its leader being asked.
  */
 export declare const getRules: (
   prefix: string,
   dependencies: Dependencies,
   { senateAccepts }: OfferRules
-) => (MayOffer | OfferBinds | TermAvailable)[];
+) => (Defeated | MayOffer | OfferBinds | TermAvailable)[];
 export default getRules;

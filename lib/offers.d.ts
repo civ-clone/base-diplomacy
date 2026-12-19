@@ -7,14 +7,19 @@ type OfferDependencies = Pick<
   Dependencies,
   'interactionRegistry' | 'ruleRegistry' | 'turn'
 >;
-/** Why an offer can't be sent: the two can't reach each other, it has nothing on it, or its deal can't be made. */
+export type OfferRefusal =
+  | 'being-answered'
+  | 'deal'
+  | 'empty'
+  | 'may-not-offer';
+/**
+ * Why an offer can't be sent: the two can't reach each other, it has nothing on it, its deal can't be made, or the one it
+ *  would replace is being answered.
+ */
 export declare class OfferRefused {
   readonly failure: DealFailure | null;
-  readonly reason: 'deal' | 'empty' | 'may-not-offer';
-  constructor(
-    reason: 'deal' | 'empty' | 'may-not-offer',
-    failure?: DealFailure | null
-  );
+  readonly reason: OfferRefusal;
+  constructor(reason: OfferRefusal, failure?: DealFailure | null);
 }
 /** Whether `player` may send `other` offers at all: at least one `MayOffer` rule answers, and every answer is `true`. */
 export declare const mayOffer: (
@@ -52,25 +57,20 @@ export declare const withdrawOffer: (
   offer: Offer
 ) => void;
 /**
- * Answers an offer, and carries out its deal if it's accepted and can still be made; if it can't, it lapses. Throws if it
- *  isn't waiting on an answer.
+ * Answers an offer, and carries out its deal if it's accepted and can still be made; if it can't, it lapses. One that a
+ *  rule accepts for its player (`OfferBinds`) is accepted whatever they answer. Rejects if it isn't waiting on an answer.
  */
 export declare const answerOffer: (
-  { interactionRegistry, ruleRegistry }: OfferDependencies,
+  dependencies: OfferDependencies,
   offer: Offer,
-  accept: boolean,
-  {
-    forced,
-  }?: {
-    forced?: boolean | undefined;
-  }
+  accepted: boolean
 ) => Promise<OfferOutcome>;
 /**
  * As `player`'s turn starts: each offer to them is put to them. Where `isPlayed`, it's theirs to answer, and any a rule
  *  accepts for them (`OfferBinds`) is accepted now; a turn the computer is minding for someone who is away accepts
- *  nothing. Answers those that were.
+ *  nothing. Answers those a rule accepted, any of which may have lapsed instead, as its deal could no longer be made.
  *
- * Anything they sent that still stands never had a turn to be answered in, and lapses.
+ * Anything they sent on an earlier turn that still stands never had one to be answered in, and lapses.
  */
 export declare const startTurn: (
   dependencies: OfferDependencies,
@@ -81,14 +81,11 @@ export declare const startTurn: (
     isPlayed?: boolean | undefined;
   }
 ) => Promise<Offer[]>;
-/**
- * Accepts what a rule accepts for `player` of the offers put to them: for a player who takes over a turn the computer
- *  began for them, as `startTurn` does at the start of one.
- */
-export declare const bindOffers: (
-  dependencies: OfferDependencies,
+/** Drops every offer `player` has sent or been sent, as they're out of the game. */
+export declare const dropOffers: (
+  { interactionRegistry }: Pick<Dependencies, 'interactionRegistry'>,
   player: Player
-) => Promise<Offer[]>;
+) => void;
 /** As `player`'s turn ends: what was put to them and not answered lapses. */
 export declare const endTurn: (
   dependencies: Pick<Dependencies, 'interactionRegistry'>,

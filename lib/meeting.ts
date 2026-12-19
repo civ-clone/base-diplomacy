@@ -1,6 +1,7 @@
 import { IProposal } from '@civ-clone/core-diplomacy/Negotiation/Proposal';
 import Dependencies from './Dependencies';
 import Negotiation from '@civ-clone/core-diplomacy/Negotiation';
+import OpenedTalks from '../OpenedTalks';
 import Player from '@civ-clone/core-player/Player';
 import { Stance } from './stance';
 import { atPeace } from './standing';
@@ -16,6 +17,8 @@ export interface Meeting {
   // Two computer players meet without a parley (`wouldGoToWar`): `computer` is what they decide.
   computer: 'war' | 'peace' | 'nothing' | null;
   stance: Stance;
+  // Whether they were at peace as it came, which `stance.atPeace` says only until a peace is made in the meeting.
+  cameAtPeace: boolean;
   // Whether this is the first time the two have met.
   firstContact: boolean;
 }
@@ -93,7 +96,10 @@ export const meetingFor = (
       .getByPlayers(player, other)
       .some(
         (interaction) =>
-          interaction instanceof Negotiation && interaction !== negotiation
+          interaction instanceof Negotiation &&
+          interaction !== negotiation &&
+          // Talks a person asked for aren't one of its meetings, so they don't cost it the war it declares at its first.
+          !(interaction instanceof OpenedTalks)
       ),
     computer = !rules.isHuman(player) && !rules.isHuman(other),
     meeting: Meeting = {
@@ -111,8 +117,10 @@ export const meetingFor = (
         computer ? null : rules.changeGovernment
       ),
       firstContact,
+      cameAtPeace: false,
     };
 
+  meeting.cameAtPeace = meeting.stance.atPeace;
   meetings.set(negotiation, meeting);
 
   return meeting;

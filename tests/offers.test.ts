@@ -2,7 +2,7 @@ import Offer, { OfferOutcome } from '../Offer';
 import {
   OfferRefused,
   answerOffer,
-  bindOffers,
+  dropOffers,
   endTurn,
   makeOffer,
   mayOffer,
@@ -32,6 +32,14 @@ import Turn from '@civ-clone/core-turn-based-game/Turn';
 import { expect } from 'chai';
 
 class CoinTerm extends Term {}
+
+class SlowTerm extends Term {}
+
+const rejected = async (answer: Promise<unknown>): Promise<string | null> =>
+  answer.then(
+    () => null,
+    (error) => error.constructor.name
+  );
 
 describe('offers between players', (): void => {
   const setUp = () => {
@@ -103,7 +111,9 @@ describe('offers between players', (): void => {
     expect(standingOffer(dependencies, a, b)).equal(offer);
     expect(standingOffer(dependencies, b, a)).null;
     expect(offersPutTo(dependencies, b)).eql([]);
-    expect(() => answerOffer(dependencies, offer, true)).throw(TypeError);
+    expect(await rejected(answerOffer(dependencies, offer, true))).equal(
+      'TypeError'
+    );
 
     endTurn(dependencies, a);
     expect(await startTurn(dependencies, b)).eql([]);
@@ -118,7 +128,9 @@ describe('offers between players', (): void => {
       false,
       null,
     ]);
-    expect(() => answerOffer(dependencies, offer, false)).throw(TypeError);
+    expect(await rejected(answerOffer(dependencies, offer, false))).equal(
+      'TypeError'
+    );
 
     endTurn(dependencies, b);
     expect(takeNews(dependencies, b)).eql([]);
@@ -161,13 +173,25 @@ describe('offers between players', (): void => {
     expect(kept()).equal(0);
 
     await startTurn(dependencies, b);
-    expect(() => answerOffer(dependencies, first, true)).throw(TypeError);
+    expect(await rejected(answerOffer(dependencies, first, true))).equal(
+      'TypeError'
+    );
 
     const third = sent(peace(a, b));
 
     await startTurn(dependencies, b);
     await answerOffer(dependencies, third, false);
     expect(() => withdrawOffer(dependencies, third)).throw(TypeError);
+
+    // One put to them, and then taken back.
+    const fourth = sent(peace(a, b));
+
+    await startTurn(dependencies, b);
+    withdrawOffer(dependencies, fourth);
+    expect(() => withdrawOffer(dependencies, fourth)).throw(TypeError);
+    expect(await rejected(answerOffer(dependencies, fourth, true))).equal(
+      'TypeError'
+    );
   });
 
   it('should say nothing of what the other has as it’s sent, and lapse when they can’t give it', async (): Promise<void> => {
@@ -238,15 +262,17 @@ describe('offers between players', (): void => {
 
     expect(await startTurn(dependencies, b, { isPlayed: false })).eql([]);
     expect(minded.isStanding()).true;
-    // Back part way through the turn.
-    expect(await bindOffers(dependencies, b)).eql([minded]);
+    // Back part way through the turn: their answer is their Senate's.
+    expect(await answerOffer(dependencies, minded, false)).equal('accepted');
     expect([minded.outcome(), minded.forced()]).eql(['accepted', true]);
     expect(given.length).equal(1);
 
     const bound = sent(peace(a, b));
 
     expect(await startTurn(dependencies, b)).eql([bound]);
-    expect(() => answerOffer(dependencies, bound, false)).throw(TypeError);
+    expect(await rejected(answerOffer(dependencies, bound, false))).equal(
+      'TypeError'
+    );
   });
 
   it('should carry out two accepted together one after the other, so nothing is given twice', async (): Promise<void> => {
@@ -271,13 +297,16 @@ describe('offers between players', (): void => {
     await startTurn(dependencies, b);
 
     const answers = offers.map((offer) =>
-      answerOffer(dependencies, offer, true)
-    );
+        answerOffer(dependencies, offer, true)
+      ),
+      again = rejected(answerOffer(dependencies, offers[0], false)),
+      instead = makeOffer(dependencies, new Deal(a, b, coin(a, b)));
 
-    // Under way: not to be answered again, withdrawn, or ended with the turn.
-    expect(() => answerOffer(dependencies, offers[0], false)).throw(TypeError);
+    // Under way: not to be answered again, replaced, withdrawn, or ended with the turn.
+    expect((instead as OfferRefused).reason).equal('being-answered');
     expect(() => withdrawOffer(dependencies, offers[0])).throw(TypeError);
     endTurn(dependencies, b);
+    expect(await again).equal('TypeError');
     expect(await Promise.all(answers)).eql([
       'accepted',
       'lapsed',
@@ -288,8 +317,6 @@ describe('offers between players', (): void => {
   it('should finish one before the next is looked at, however long its terms take', async (): Promise<void> => {
     const { a, b, broke, coin, dependencies, given, ruleRegistry } = setUp(),
       d = new Player(ruleRegistry);
-
-    class SlowTerm extends Term {}
 
     ruleRegistry.register(
       new TermInRules(kindIs(SlowTerm), new Effect((): boolean => true)),
@@ -321,9 +348,11 @@ describe('offers between players', (): void => {
       answerOffer(dependencies, offer, true)
     );
 
-    while (slow.isStanding()) {
+    for (let i = 0; i < 1000 && slow.isStanding(); i++) {
       await Promise.resolve();
     }
+
+    expect(slow.isStanding()).false;
 
     // Accepted, but not yet all given.
     expect(takeNews(dependencies, a)).eql([]);
@@ -337,10 +366,148 @@ describe('offers between players', (): void => {
 
   it('should lapse where the other never had a turn to answer it in', async (): Promise<void> => {
     const { a, b, dependencies, peace, sent } = setUp(),
-      offer = sent(peace(a, b));
+      { turn } = dependencies;
 
+    turn.set(7);
+
+    const offer = sent(peace(a, b));
+
+    expect(offer.when()).equal(7);
+    // A saved game taken up again in the same turn.
+    await startTurn(dependencies, a);
+    expect(offer.isStanding()).true;
+
+    turn.set(8);
     await startTurn(dependencies, a);
     expect(offer.lapse()).equal('unanswered');
+    // Not told yet, as where the computer played that turn.
+    await startTurn(dependencies, a);
     expect(takeNews(dependencies, a)).eql([offer]);
+  });
+
+  /** Takes a while to give, or never can be where it `throws`. */
+  const slowly = (
+    { ruleRegistry }: ReturnType<typeof setUp>,
+    throws: boolean = false
+  ): void =>
+    ruleRegistry.register(
+      new TermInRules(kindIs(SlowTerm), new Effect((): boolean => true)),
+      new TermCarriedOut(
+        'test:slow',
+        termIs(SlowTerm),
+        new Effect(async (): Promise<void> => {
+          await new Promise((resolve) => setTimeout(resolve, 1));
+
+          if (throws) {
+            throw new RangeError('It broke.');
+          }
+        })
+      )
+    );
+
+  it('should still be carried out where the next turn starts before it has been', async (): Promise<void> => {
+    const set = setUp(),
+      { a, b, coin, dependencies, given, ruleRegistry } = set,
+      d = new Player(ruleRegistry);
+
+    slowly(set);
+
+    const [first, second] = [
+      new Deal(d, b, new SlowTerm(b, d)),
+      new Deal(a, b, coin(b, a)),
+    ].map((deal) => makeOffer(dependencies, deal) as Offer);
+
+    await startTurn(dependencies, b);
+
+    const answers = [first, second].map((offer) =>
+      answerOffer(dependencies, offer, true)
+    );
+
+    endTurn(dependencies, b);
+    dependencies.turn.set(9);
+    await startTurn(dependencies, a);
+    expect(second.isStanding()).true;
+    expect(await Promise.all(answers)).eql(['accepted', 'accepted']);
+    expect(given).eql(['b CoinTerm']);
+  });
+
+  it('should accept all that a rule binds, whatever becomes of one of them, and then say what went wrong', async (): Promise<void> => {
+    const set = setUp(),
+      { a, b, coin, dependencies, given, ruleRegistry } = set,
+      d = new Player(ruleRegistry);
+
+    slowly(set, true);
+    ruleRegistry.register(new OfferBinds(new Effect((): boolean => true)));
+
+    const [broken, other] = [
+        new Deal(d, b, new SlowTerm(b, d)),
+        new Deal(a, b, coin(b, a)),
+      ].map((deal) => makeOffer(dependencies, deal) as Offer),
+      starting = rejected(startTurn(dependencies, b));
+
+    // None can be got out of while the first is carried out.
+    expect(() => withdrawOffer(dependencies, other)).throw(TypeError);
+    expect(await rejected(answerOffer(dependencies, other, false))).equal(
+      'TypeError'
+    );
+    expect(await starting).equal('RangeError');
+    expect([broken.outcome(), other.outcome()]).eql(['accepted', 'accepted']);
+    expect(given).eql(['b CoinTerm']);
+  });
+
+  it('should be over when its deal can’t be looked at, and hold up none after it', async (): Promise<void> => {
+    const { a, b, coin, dependencies, peace, ruleRegistry, sent } = setUp();
+    let breaks = false;
+
+    ruleRegistry.register(
+      new TermValid(
+        termIs(CoinTerm as any),
+        new Effect((): boolean => {
+          if (breaks) {
+            throw new RangeError('It broke.');
+          }
+
+          return true;
+        })
+      )
+    );
+
+    const offer = sent(new Deal(a, b, coin(a, b)));
+
+    await startTurn(dependencies, b);
+    breaks = true;
+    expect(await rejected(answerOffer(dependencies, offer, true))).equal(
+      'RangeError'
+    );
+    expect(offer.outcome()).equal('lapsed');
+
+    const next = sent(peace(a, b));
+
+    await startTurn(dependencies, b);
+    expect(await answerOffer(dependencies, next, true)).equal('accepted');
+  });
+
+  it('should lapse where whoever sent it can’t be dealt with any more', async (): Promise<void> => {
+    const { a, b, dependencies, given, kept, peace, ruleRegistry, sent } =
+        setUp(),
+      offer = sent(peace(a, b));
+    let gone = false;
+
+    ruleRegistry.register(
+      // One rule saying no is enough.
+      new MayOffer(new Effect((player: Player): boolean => !gone))
+    );
+    await startTurn(dependencies, b);
+    gone = true;
+    expect(mayOffer(dependencies, a, b)).false;
+    expect(await answerOffer(dependencies, offer, true)).equal('lapsed');
+    expect(offer.lapse()).equal('unavailable');
+    expect(given).eql([]);
+
+    gone = false;
+    sent(peace(a, b));
+    sent(peace(b, a));
+    dropOffers(dependencies, a);
+    expect(kept()).equal(0);
   });
 });

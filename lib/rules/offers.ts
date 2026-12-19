@@ -1,5 +1,6 @@
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Deal from '@civ-clone/core-deal/Deal';
+import Defeated from '@civ-clone/core-player/Rules/Defeated';
 import Dependencies from '../Dependencies';
 import Effect from '@civ-clone/core-rule/Effect';
 import MayOffer from '../../Rules/MayOffer';
@@ -10,6 +11,7 @@ import Player from '@civ-clone/core-player/Player';
 import Term from '@civ-clone/core-deal/Term';
 import TermAvailable from '@civ-clone/core-deal/Rules/TermAvailable';
 import { atPeace, haveMet } from '../standing';
+import { dropOffers } from '../offers';
 
 export interface OfferRules {
   // Whether the Senate of `player` makes it accept peace from `other`.
@@ -19,12 +21,19 @@ export interface OfferRules {
 /**
  * What two players may offer each other outside a meeting (`lib/offers`): peace, while they aren't at peace, once they've
  *  met. A Senate accepts it for its player.
+ *
+ * Nothing here knows who is a person. Whoever runs a game with people and computer players has to say who may send whom
+ *  one, with a `MayOffer` rule of its own, as a computer player would be sent peace without its leader being asked.
  */
 export const getRules = (
   prefix: string,
   dependencies: Dependencies,
   { senateAccepts }: OfferRules
-): (MayOffer | OfferBinds | TermAvailable)[] => [
+): (Defeated | MayOffer | OfferBinds | TermAvailable)[] => [
+  new Defeated(
+    `${prefix}:player/defeated/drop-offers`,
+    new Effect((player: Player): void => dropOffers(dependencies, player))
+  ),
   new MayOffer(
     `${prefix}:may-offer/have-met`,
     new Effect((player: Player, other: Player): boolean =>
@@ -49,7 +58,7 @@ export const getRules = (
       offer
         .deal()
         .terms()
-        .some((term) => term instanceof PeaceTerm)
+        .every((term) => term instanceof PeaceTerm)
     ),
     new Effect((offer: Offer): boolean => senateAccepts(offer.to(), offer.by()))
   ),

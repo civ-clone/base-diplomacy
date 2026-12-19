@@ -8,6 +8,7 @@ export interface Meeting {
   other: Player;
   computer: 'war' | 'peace' | 'nothing' | null;
   stance: Stance;
+  cameAtPeace: boolean;
   firstContact: boolean;
 }
 export interface MeetingRules {

@@ -173,6 +173,7 @@ const refusedPeace = (
     atPeace = false,
     hostile = false,
     envoy = undefined,
+    peaceMade = false,
     met = false,
   }: {
     fear?: number;
@@ -184,6 +185,8 @@ const refusedPeace = (
     atPeace?: boolean;
     hostile?: boolean;
     envoy?: boolean;
+    // A peace made in the meeting by a deal of an add-on's, before it would offer one.
+    peaceMade?: boolean;
     // Whether the two have met before.
     met?: boolean;
   } = {}
@@ -256,6 +259,10 @@ const refusedPeace = (
     );
 
     negotiation.proceed(chosen);
+
+    if (peaceMade && `${chosen.constructor.name}` === 'Dialogue') {
+      knownMeeting(negotiation)!.stance.atPeace = true;
+    }
   }
 
   return { afterRefusal, asked, log, offered, players };
@@ -359,6 +366,15 @@ describe('stepRules', (): void => {
   // civ-clone/web-renderer#398
   // civ-clone/web-renderer#1746
   describe('an audience the other player’s envoy asked for', (): void => {
+    it('has no peace offered again that was just made in it', (): void => {
+      const { log } = refusedPeace(undefined, true, false, {
+        envoy: true,
+        peaceMade: true,
+      });
+
+      expect(log).include('Dialogue:handover').and.not.include('OfferPeace');
+    });
+
     const opening = [
       'Initiate',
       'Accept',

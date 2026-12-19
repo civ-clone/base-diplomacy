@@ -1,9 +1,4 @@
-import {
-  DealFailure,
-  checkDeal,
-  checkSide,
-  settle,
-} from '@civ-clone/core-deal/settle';
+import { DealFailure, checkSide, settle } from '@civ-clone/core-deal/settle';
 import Deal from '@civ-clone/core-deal/Deal';
 import Dependencies from './Dependencies';
 import InteractionRegistry from '@civ-clone/core-diplomacy/InteractionRegistry';
@@ -11,10 +6,13 @@ import MayOffer from '../Rules/MayOffer';
 import Offer, { OfferOutcome } from '../Offer';
 import OfferBinds from '../Rules/OfferBinds';
 import Player from '@civ-clone/core-player/Player';
+import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import { carryOut } from '@civ-clone/core-deal/carryOut';
 
 // Offers between players outside any meeting (civ-clone/web-renderer#1835). Whoever runs the game's turns calls these:
-//  `startTurn` and `endTurn` as any player's turn does, and the rest for a player's orders.
+//  `startTurn` as any player's turn starts, after the `TurnStart` rules, and `endTurn` as it ends, and the rest for a
+//  player's orders. Those are taken at their word: that an offer is the player's to answer or withdraw is for the caller
+//  to check.
 //
 // An offer lapses at the end of the first turn of the player it's to that starts after it was sent, so it's always
 //  answered or over before the player who sent it plays again. What became of it stays until they're told (`takeNews`).
@@ -24,15 +22,21 @@ type OfferDependencies = Pick<
   'interactionRegistry' | 'ruleRegistry' | 'turn'
 >;
 
-/** Why an offer can't be sent: the two can't reach each other, it has nothing on it, or its deal can't be made. */
+export type OfferRefusal =
+  | 'being-answered'
+  | 'deal'
+  | 'empty'
+  | 'may-not-offer';
+
+/**
+ * Why an offer can't be sent: the two can't reach each other, it has nothing on it, its deal can't be made, or the one it
+ *  would replace is being answered.
+ */
 export class OfferRefused {
   readonly failure: DealFailure | null;
-  readonly reason: 'deal' | 'empty' | 'may-not-offer';
+  readonly reason: OfferRefusal;
 
-  constructor(
-    reason: 'deal' | 'empty' | 'may-not-offer',
-    failure: DealFailure | null = null
-  ) {
+  constructor(reason: OfferRefusal, failure: DealFailure | null = null) {
     this.failure = failure;
     this.reason = reason;
   }
@@ -127,6 +131,10 @@ export const makeOffer = (
     deal.other()
   );
 
+  if (replaced !== null && beingAnswered.has(replaced)) {
+    return new OfferRefused('being-answered');
+  }
+
   if (replaced !== null) {
     withdrawOffer({ interactionRegistry }, replaced);
   }
@@ -141,114 +149,153 @@ export const withdrawOffer = (
   { interactionRegistry }: Pick<Dependencies, 'interactionRegistry'>,
   offer: Offer
 ): void => {
-  if (!offer.isStanding() || beingAnswered.has(offer)) {
+  if (
+    !offer.isStanding() ||
+    beingAnswered.has(offer) ||
+    !interactionRegistry.entries().includes(offer)
+  ) {
     throw new TypeError('That offer no longer stands.');
   }
 
   interactionRegistry.unregister(offer);
 };
 
+/** Whether a rule accepts `offer` for the player it's to, who has no say (`OfferBinds`). */
+const isBound = (ruleRegistry: RuleRegistry, offer: Offer): boolean =>
+    ruleRegistry.process(OfferBinds, offer).some((answer) => answer),
+  // Accepts an offer already among those `beingAnswered`, once any before it are done.
+  accept = (
+    { interactionRegistry, ruleRegistry }: OfferDependencies,
+    offer: Offer,
+    forced: boolean
+  ): Promise<OfferOutcome> =>
+    inTurn(interactionRegistry, async (): Promise<OfferOutcome> => {
+      try {
+        // Whoever sent it may be gone by now, or out of reach.
+        const settled =
+          mayOffer({ ruleRegistry }, offer.by(), offer.to()) &&
+          interactionRegistry.entries().includes(offer)
+            ? await settle(offer.deal(), ruleRegistry, offer)
+            : new DealFailure('unavailable');
+
+        if (settled instanceof DealFailure) {
+          offer.end('lapsed', { lapse: settled.reason });
+
+          return 'lapsed';
+        }
+
+        // Before it's carried out, so that a rule which throws part way can't have it given again.
+        offer.end('accepted', { forced });
+
+        await carryOut(settled, ruleRegistry, offer);
+
+        return 'accepted';
+      } catch (error) {
+        // One that can't be looked at is over, rather than left to be answered out of turn.
+        if (offer.isStanding()) {
+          offer.end('lapsed', { lapse: 'invalid' });
+        }
+
+        throw error;
+      } finally {
+        beingAnswered.delete(offer);
+      }
+    });
+
 /**
- * Answers an offer, and carries out its deal if it's accepted and can still be made; if it can't, it lapses. Throws if it
- *  isn't waiting on an answer.
+ * Answers an offer, and carries out its deal if it's accepted and can still be made; if it can't, it lapses. One that a
+ *  rule accepts for its player (`OfferBinds`) is accepted whatever they answer. Rejects if it isn't waiting on an answer.
  */
-export const answerOffer = (
-  { interactionRegistry, ruleRegistry }: OfferDependencies,
+export const answerOffer = async (
+  dependencies: OfferDependencies,
   offer: Offer,
-  accept: boolean,
-  { forced = false }: { forced?: boolean } = {}
+  accepted: boolean
 ): Promise<OfferOutcome> => {
   if (
     !offer.isStanding() ||
     !offer.isPut() ||
     beingAnswered.has(offer) ||
-    !interactionRegistry.entries().includes(offer)
+    !dependencies.interactionRegistry.entries().includes(offer)
   ) {
     throw new TypeError('That offer isn’t waiting on an answer.');
   }
 
-  if (!accept) {
+  const forced = isBound(dependencies.ruleRegistry, offer);
+
+  if (!accepted && !forced) {
     offer.end('declined');
 
-    return Promise.resolve('declined' as OfferOutcome);
+    return 'declined';
   }
 
   beingAnswered.add(offer);
 
-  return inTurn(interactionRegistry, async (): Promise<OfferOutcome> => {
-    try {
-      const settled = await settle(offer.deal(), ruleRegistry, offer),
-        // Filling in an open term waits on a player, and something may have changed by then.
-        failure =
-          settled instanceof DealFailure
-            ? settled
-            : checkDeal(settled, ruleRegistry, offer);
-
-      if (failure !== null) {
-        offer.end('lapsed', { lapse: failure.reason });
-
-        return 'lapsed';
-      }
-
-      // Before it's carried out, so that a rule which throws part way can't have it given again.
-      offer.end('accepted', { forced });
-
-      await carryOut(settled as Deal, ruleRegistry, offer);
-
-      return 'accepted';
-    } finally {
-      beingAnswered.delete(offer);
-    }
-  });
+  return accept(dependencies, offer, forced);
 };
 
 /**
  * As `player`'s turn starts: each offer to them is put to them. Where `isPlayed`, it's theirs to answer, and any a rule
  *  accepts for them (`OfferBinds`) is accepted now; a turn the computer is minding for someone who is away accepts
- *  nothing. Answers those that were.
+ *  nothing. Answers those a rule accepted, any of which may have lapsed instead, as its deal could no longer be made.
  *
- * Anything they sent that still stands never had a turn to be answered in, and lapses.
+ * Anything they sent on an earlier turn that still stands never had one to be answered in, and lapses.
  */
 export const startTurn = async (
   dependencies: OfferDependencies,
   player: Player,
   { isPlayed = true }: { isPlayed?: boolean } = {}
 ): Promise<Offer[]> => {
-  const offers = offersOf(dependencies, player).filter((offer) =>
-    offer.isStanding()
+  const offers = offersOf(dependencies, player).filter(
+    (offer) => offer.isStanding() && !beingAnswered.has(offer)
   );
 
   offers
-    .filter((offer) => offer.by() === player)
+    .filter(
+      (offer) =>
+        // Not one sent this turn, as a saved game may be taken up part way through one.
+        offer.by() === player && offer.when() < dependencies.turn.value()
+    )
     .forEach((offer) => offer.end('lapsed', { lapse: 'unanswered' }));
 
   offers
     .filter((offer) => offer.to() === player)
     .forEach((offer) => offer.put());
 
-  return isPlayed ? bindOffers(dependencies, player) : [];
-};
+  if (!isPlayed) {
+    return [];
+  }
 
-/**
- * Accepts what a rule accepts for `player` of the offers put to them: for a player who takes over a turn the computer
- *  began for them, as `startTurn` does at the start of one.
- */
-export const bindOffers = async (
-  dependencies: OfferDependencies,
-  player: Player
-): Promise<Offer[]> => {
-  const bound = offersPutTo(dependencies, player).filter((offer) =>
-    dependencies.ruleRegistry
-      .process(OfferBinds, offer)
-      .some((answer) => answer)
+  const bound = offersPutTo(dependencies, player).filter(
+    (offer) =>
+      !beingAnswered.has(offer) && isBound(dependencies.ruleRegistry, offer)
   );
 
-  for (const offer of bound) {
-    await answerOffer(dependencies, offer, true, { forced: true });
+  // All at once, so that none can be answered another way while the ones before it are carried out.
+  bound.forEach((offer) => beingAnswered.add(offer));
+
+  const answers = await Promise.allSettled(
+      bound.map((offer) => accept(dependencies, offer, true))
+    ),
+    failed = answers.find(
+      (answer): answer is PromiseRejectedResult => answer.status === 'rejected'
+    );
+
+  // Said once the rest are done.
+  if (failed !== undefined) {
+    throw failed.reason;
   }
 
   return bound;
 };
+
+/** Drops every offer `player` has sent or been sent, as they're out of the game. */
+export const dropOffers = (
+  { interactionRegistry }: Pick<Dependencies, 'interactionRegistry'>,
+  player: Player
+): void =>
+  offersOf({ interactionRegistry }, player).forEach((offer) =>
+    interactionRegistry.unregister(offer)
+  );
 
 /** As `player`'s turn ends: what was put to them and not answered lapses. */
 export const endTurn = (
