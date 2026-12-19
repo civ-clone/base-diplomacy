@@ -40,6 +40,12 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   `spendPatienceRules`, an `Interaction` rule spending the computer player's patience with each proposal. Every row
   applies only when a person opened the negotiation, so a meeting a computer player opens (`meetingSteps`) is
   untouched; `meetingFor` works a meeting out from the first player's side, so don't ask it for these.
+- `Offer` and `lib/offers`: a deal one player offers another outside any meeting, sent on one's turn and answered on the
+  other's, with nothing waiting on it. `makeOffer`, `withdrawOffer` and `answerOffer` are a player's orders; whoever runs
+  the turns calls `startTurn` and `endTurn`; `takeNews` is what became of the ones a player sent, once.
+  `MayOffer` rules say who may send whom any (a game with computer players needs one that leaves them out), `TermAvailable` what may be on one (it's put as an `Offer`), and
+  `OfferBinds` which are accepted for a player with no say. `lib/rules/offers` has them for a rule set in which peace
+  may be offered.
 - `lib/shamPeace`: `dropShamPeace(dependencies, player, random, chance)`, for a `TurnStart` rule.
 - `lib/stance`: `stance(dependencies, readers, numbers, player, other, random?, changeGovernment?)`, how a computer
   player comes to a meeting, with `StanceNumbers`.

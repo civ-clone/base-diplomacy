@@ -18,6 +18,7 @@ import { Stance } from '../lib/stance';
 import Step from '@civ-clone/core-diplomacy/Rules/Negotiation/Step';
 import { expect } from 'chai';
 import position from './lib/position';
+import OpenedTalks from '../OpenedTalks';
 import { takenBy } from '../lib/exchanged';
 
 const calmStance = (): Stance => ({
@@ -73,6 +74,21 @@ describe('meetingFor', (): void => {
     expect(calls.stance).equal(1);
     expect(meeting.firstContact).true;
     expect(meeting.computer).equal('war');
+  });
+
+  it('is still the first where a person asked for talks before it', (): void => {
+    const { dependencies, players, rules, ruleRegistry } = setup(true, false),
+      [computer, person] = players,
+      opened = new OpenedTalks(person, computer, ruleRegistry),
+      first = new Negotiation(computer, person, ruleRegistry),
+      second = new Negotiation(computer, person, ruleRegistry),
+      isFirst = (negotiation: Negotiation): boolean =>
+        meetingFor(dependencies, rules, negotiation, () => 0).firstContact;
+
+    dependencies.interactionRegistry.register(opened);
+    expect(isFirst(first)).true;
+    dependencies.interactionRegistry.register(first);
+    expect(isFirst(second)).false;
   });
 
   it('decides peace between computer players unless one would go to war, and nothing for a person', (): void => {
