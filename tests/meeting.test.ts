@@ -55,6 +55,28 @@ const numbers: MeetingStepNumbers = {
 };
 
 describe('meetingFor', (): void => {
+  it('is a first contact until the two have met, which talks the person opened aren’t', (): void => {
+    const { dependencies, players, rules, ruleRegistry } = setup(true, false),
+      [computer, person] = players,
+      hold = (...between: Player[]): void =>
+        dependencies.interactionRegistry.register(
+          new Negotiation(between[0], between[1], ruleRegistry)
+        ),
+      isFirst = (): boolean =>
+        meetingFor(
+          dependencies,
+          rules,
+          new Negotiation(computer, person, ruleRegistry),
+          () => 0.9
+        ).firstContact;
+
+    hold(person, computer);
+    expect(isFirst()).true;
+
+    hold(computer, person);
+    expect(isFirst()).false;
+  });
+
   it('is worked out once per negotiation', (): void => {
     const { calls, dependencies, players, rules, ruleRegistry } = setup(
         false,
