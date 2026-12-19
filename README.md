@@ -43,7 +43,8 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
 - `Offer` and `lib/offers`: a deal one player offers another outside any meeting, sent on one's turn and answered on the
   other's, with nothing waiting on it. `makeOffer`, `withdrawOffer` and `answerOffer` are a player's orders; whoever runs
   the turns calls `startTurn` and `endTurn`; `takeNews` is what became of the ones a player sent, once.
-  `MayOffer` rules say who may send whom any (a game with computer players needs one that leaves them out), `TermAvailable` what may be on one (it's put as an `Offer`), and
+  `MayOffer` rules say who may send whom any (a game with computer players needs one that leaves them out),
+  `TermOffered` what may be on one, for an add-on to add to, and
   `OfferBinds` which are accepted for a player with no say. `lib/rules/offers` has them for a rule set in which peace
   may be offered.
 - `lib/shamPeace`: `dropShamPeace(dependencies, player, random, chance)`, for a `TurnStart` rule.

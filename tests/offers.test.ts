@@ -29,7 +29,9 @@ import TermInRules from '@civ-clone/core-deal/Rules/TermInRules';
 import TermOrder from '@civ-clone/core-deal/Rules/TermOrder';
 import TermValid from '@civ-clone/core-deal/Rules/TermValid';
 import Turn from '@civ-clone/core-turn-based-game/Turn';
+import TermOffered from '../Rules/TermOffered';
 import { expect } from 'chai';
+import offerRules from '../lib/rules/offers';
 
 class CoinTerm extends Term {}
 
@@ -509,5 +511,42 @@ describe('offers between players', (): void => {
     sent(peace(b, a));
     dropOffers(dependencies, a);
     expect(kept()).equal(0);
+  });
+
+  it('should let an add-on say what else may be on one, as a rule set has only peace', async (): Promise<void> => {
+    const { a, b, coin, dependencies, given, peace, ruleRegistry, sent } =
+        setUp(),
+      refused = (deal: Deal): string | null => {
+        const offer = makeOffer(dependencies, deal);
+
+        return offer instanceof OfferRefused
+          ? offer.failure?.reason ?? null
+          : 'sent';
+      };
+
+    ruleRegistry.register(
+      ...(offerRules('test', dependencies as any, {
+        senateAccepts: () => false,
+      }).filter(
+        (rule) => rule instanceof TermAvailable || rule instanceof TermOffered
+      ) as any[])
+    );
+    expect(refused(new Deal(a, b, coin(a, b)))).equal('unavailable');
+    expect(refused(peace(a, b))).equal('sent');
+
+    ruleRegistry.register(
+      new TermOffered(
+        termIs(CoinTerm as any) as any,
+        new Effect((term: Term, deal: Deal, offer: Offer) => offer.by() === a)
+      )
+    );
+    // Whoever is to give it is asked about as it's sent, and both as it's accepted.
+    expect(refused(new Deal(b, a, coin(b, a)))).equal('unavailable');
+
+    const offer = sent(new Deal(a, b, coin(a, b), coin(b, a)));
+
+    await startTurn(dependencies, b);
+    expect(await answerOffer(dependencies, offer, true)).equal('accepted');
+    expect(given).eql(['a CoinTerm', 'b CoinTerm']);
   });
 });
