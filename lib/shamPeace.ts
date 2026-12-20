@@ -5,8 +5,9 @@ import ShamPeace from '@civ-clone/library-diplomacy/Declarations/ShamPeace';
 import { activeDeclarations } from './declareWar';
 
 // A computer player keeping a peace it means to break drops it, without a word, with chance `chance` each time it's
-//  asked (`random` is only asked while the treaty stands). The treaty goes first, while the sham still marks it as one
-//  to end quietly.
+//  asked (`random` is only asked while the treaty stands). The treaty goes; the sham stays, with no treaty under it, to
+//  mark the next battle between the two as a sneak attack (`sneakAttack`), as Civ1 does (v474.05, civd `DIPLOMAC.C`:
+//  flag 0x100 becomes 0x200). A sham with no treaty under it is left as it is.
 export const dropShamPeace = (
   dependencies: Dependencies,
   player: Player,
@@ -29,12 +30,34 @@ export const dropShamPeace = (
         sham.against()
       );
 
-      if (treaties.length > 0 && random() >= chance) {
+      if (treaties.length === 0 || random() >= chance) {
         return;
       }
 
       treaties.forEach((peace) => peace.expire(sham.holder()));
-      sham.expire(sham.holder());
     });
+
+/**
+ * The sham peace `attacker` dropped against `defender`, which marks the first battle between them since as a sneak
+ *  attack (`dropShamPeace`), or `null` for none: a `ShamPeace` still active with no peace under it.
+ */
+export const sneakAttack = (
+  dependencies: Dependencies,
+  attacker: Player,
+  defender: Player
+): ShamPeace | null =>
+  (
+    activeDeclarations(
+      dependencies,
+      ShamPeace,
+      attacker,
+      defender
+    ) as ShamPeace[]
+  )
+    .filter((sham) => sham.holder() === attacker)
+    .find(
+      () =>
+        activeDeclarations(dependencies, Peace, attacker, defender).length === 0
+    ) ?? null;
 
 export default dropShamPeace;

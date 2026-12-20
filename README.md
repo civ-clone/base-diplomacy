@@ -47,7 +47,7 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   `TermOffered` what may be on one, for an add-on to add to, and
   `OfferBinds` which are accepted for a player with no say. `lib/rules/offers` has them for a rule set in which peace
   may be offered.
-- `lib/shamPeace`: `dropShamPeace(dependencies, player, random, chance)`, for a `TurnStart` rule.
+- `lib/shamPeace`: `dropShamPeace(dependencies, player, random, chance)`, for a `TurnStart` rule, and `sneakAttack(dependencies, attacker, defender)`, the dropped sham that makes their next battle a sneak attack.
 - `lib/stance`: `stance(dependencies, readers, numbers, player, other, random?, changeGovernment?)`, how a computer
   player comes to a meeting, with `StanceNumbers`.
 - `lib/wouldGoToWar`: `wouldGoToWar(dependencies, readers, threshold, player, other)`, whether two computer players
@@ -79,7 +79,7 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
 
 - `lib/rules/*`: rule assemblers, which build a ruleset's rules with its own id prefix (`<prefix>:...`) and numbers,
   rule for rule as civ1-diplomacy's: `expiredRules`, `interactionRules`, `stepRules`, `mayNegotiateRules` (with
-  `MeetingSpacing`), `turnStartRules`, `resolvedRules`, `detonatedRules` and `movedRules`. `lib/rules/terms` gives a
+  `MeetingSpacing`), `turnStartRules`, `resolvedRules`, `detonatedRules`, `defeatedRules` (a sneak attack after a dropped sham peace) and `movedRules`. `lib/rules/terms` gives a
   deal's peace, and its end to a treaty, for a ruleset that has those terms.
 
 A library: it registers no rules. See `civ1-diplomacy` for Civilization's.
