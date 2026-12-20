@@ -79,7 +79,7 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
 
 - `lib/rules/*`: rule assemblers, which build a ruleset's rules with its own id prefix (`<prefix>:...`) and numbers,
   rule for rule as civ1-diplomacy's: `expiredRules`, `interactionRules`, `stepRules`, `mayNegotiateRules` (with
-  `MeetingSpacing`), `turnStartRules`, `resolvedRules`, `detonatedRules`, `defeatedRules` (a sneak attack after a dropped sham peace) and `movedRules`. `lib/rules/terms` gives a
+  `MeetingSpacing`), `turnStartRules`, `resolvedRules`, `detonatedRules`, `defeatedRules` (a sneak attack after a dropped sham peace), `shamPeaceEndedRules` (a sham ends with a peace its holder didn't drop) and `movedRules`. `lib/rules/terms` gives a
   deal's peace, and its end to a treaty, for a ruleset that has those terms.
 
 A library: it registers no rules. See `civ1-diplomacy` for Civilization's.

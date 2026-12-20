@@ -6,6 +6,8 @@ import Player from '@civ-clone/core-player/Player';
 import Unit from '@civ-clone/core-unit/Unit';
 import { activeDeclarations, makePeace } from '../lib/declareWar';
 import defeatedRules from '../lib/rules/defeated';
+import Peace from '@civ-clone/base-diplomacy-declaration-peace/Peace';
+import shamPeaceEndedRules from '../lib/rules/shamPeaceEnded';
 import { expect } from 'chai';
 import position from './lib/position';
 
@@ -109,5 +111,51 @@ describe('defeatedRules', (): void => {
 
     expect(emitted).length(0);
     expect(sneakAttack(dependencies, a, b)).not.null;
+  });
+});
+
+// A sham peace whose peace the other player broke, or that no one ended, marks no sneak attack (review of
+//  civ-clone/web-renderer#2283): only the holder's own drop does.
+describe('shamPeaceEndedRules', (): void => {
+  const setUp = () => {
+    const { dependencies, interactionRegistry, players, ruleRegistry } =
+        position([{}, {}]),
+      [a, b] = players;
+
+    ruleRegistry.register(...shamPeaceEndedRules('x', dependencies));
+    makePeace(dependencies, a, b);
+    interactionRegistry.register(
+      new ShamPeace(a, b, new Never(), ruleRegistry)
+    );
+
+    const peace = (): Peace =>
+      activeDeclarations(dependencies, Peace, a, b)[0] as Peace;
+
+    return { a, b, dependencies, peace };
+  };
+
+  it('keeps the sham the holder dropped its peace for', (): void => {
+    const { a, b, dependencies } = setUp();
+
+    dropShamPeace(dependencies, a, () => 0, 0.5);
+
+    expect(sneakAttack(dependencies, a, b)).not.null;
+  });
+
+  it('ends the sham with a peace the other player broke', (): void => {
+    const { a, b, dependencies, peace } = setUp();
+
+    peace().expire(b);
+
+    expect(sneakAttack(dependencies, a, b)).null;
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+  });
+
+  it('ends the sham with a peace no one ended', (): void => {
+    const { a, b, dependencies, peace } = setUp();
+
+    peace().expire();
+
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
   });
 });
