@@ -55,6 +55,8 @@ export const declareWar = (
 };
 
 // `player` and `other` make peace, unless they have already. Any ceasefire between them ends: the peace supersedes it.
+//  So does a sham peace either dropped before without a battle since (`dropShamPeace`): it was the last treaty's, and
+//  kept, it would end this one quietly too.
 export const makePeace = (
   dependencies: Dependencies,
   player: Player,
@@ -67,6 +69,10 @@ export const makePeace = (
   if (active(dependencies, Peace, player, other).length > 0) {
     return;
   }
+
+  active(dependencies, ShamPeace, player, other).forEach((sham) =>
+    sham.expire(player)
+  );
 
   dependencies.interactionRegistry.register(
     new Peace(player, other, new Never(), dependencies.ruleRegistry)
