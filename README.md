@@ -65,6 +65,8 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
 - `lib/meetingDeals`: `meetingDeals({ ruleRegistry })`, the deals for `rules.deals`: peace (with gifts), tribute, an
   exchange of knowledge, cancelling a treaty and a call to war. Each is `null`, to put none, in a game without every
   kind of term it needs (`TermInRules`).
+- `lib/mayEnterLand`: whether a unit may move onto a treaty partner's land without breaking the treaty, by the `MayEnterLand`
+  rules (`Rules/MayEnterLand`): any one of them lets it. With none, the rule set's own way stands.
 - `lib/mayOpenTalks`: whether a player may open talks with another, by the `MayOpenTalks` rules (`Rules/MayOpenTalks`): at
   least one answers, and all `true`. With none, nobody may, so an add-on can allow it under rules that don't.
 - `OpenedTalks`: the `Negotiation` for talks opened that way. It's saved as its own class, so that a rule set can keep its
