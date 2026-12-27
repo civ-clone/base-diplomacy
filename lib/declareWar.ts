@@ -56,7 +56,7 @@ export const declareWar = (
 
 // `player` and `other` make peace, unless they have already. Any ceasefire between them ends: the peace supersedes it.
 //  So does a sham peace either dropped before without a battle since (`dropShamPeace`): it was the last treaty's, and
-//  kept, it would end this one quietly too.
+//  kept, it could have this one dropped too, or mark a battle after it as a sneak attack (`sneakAttack`).
 export const makePeace = (
   dependencies: Dependencies,
   player: Player,

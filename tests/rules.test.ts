@@ -136,9 +136,9 @@ describe('rule assemblers', (): void => {
     engine = { emit: () => {} } as any;
 
   it("build civ1-diplomacy's rules, rule for rule, from its prefix", (): void => {
-    expect(
-      shape(expiredRules(prefix, engine, dependencies.interactionRegistry))
-    ).eql(civ1['Rules/Declaration/expired']);
+    expect(shape(expiredRules(prefix, engine))).eql(
+      civ1['Rules/Declaration/expired']
+    );
     expect(shape(interactionRules(prefix, dependencies))).eql(
       civ1['Rules/Negotiation/interaction']
     );
@@ -240,10 +240,10 @@ describe('rule assemblers', (): void => {
     ).eql([false]);
   });
 
-  it('announce a treaty ending, but not a pretence, nor a peace a player only pretended to keep', (): void => {
+  it('announce a treaty ending, but not a pretence', (): void => {
     const { dependencies, players, ruleRegistry } = position([{}, {}, {}]),
       [first, second, third] = players,
-      [rule] = expiredRules('x', engine, dependencies.interactionRegistry),
+      [rule] = expiredRules('x', engine),
       peace = new Peace(first, second, new Never(), ruleRegistry),
       sham = new ShamPeace(first, second, new Never(), ruleRegistry),
       otherPeace = new Peace(first, third, new Never(), ruleRegistry);
@@ -255,7 +255,8 @@ describe('rule assemblers', (): void => {
     dependencies.interactionRegistry.register(sham);
 
     expect(rule.validate(sham)).false;
-    expect(rule.validate(peace)).false;
+    // One dropped in silence isn't (`sneakAttack.test.ts`), but the pretence alone doesn't keep its end quiet.
+    expect(rule.validate(peace)).true;
     expect(rule.validate(otherPeace)).true;
   });
 

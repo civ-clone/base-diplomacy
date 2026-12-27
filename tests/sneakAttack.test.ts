@@ -1,13 +1,24 @@
 import { dropShamPeace, sneakAttack } from '../lib/shamPeace';
 import Action from '@civ-clone/core-unit/Action';
+import Deal from '@civ-clone/core-deal/Deal';
+import EndTreatyTerm from '@civ-clone/base-deal-term-end-treaty/EndTreatyTerm';
+import Engine from '@civ-clone/core-engine/Engine';
+import TermCarriedOut from '@civ-clone/core-deal/Rules/TermCarriedOut';
 import Never from '@civ-clone/core-diplomacy/Expiries/Never';
 import ShamPeace from '@civ-clone/library-diplomacy/Declarations/ShamPeace';
 import Player from '@civ-clone/core-player/Player';
 import Unit from '@civ-clone/core-unit/Unit';
-import { activeDeclarations, makePeace } from '../lib/declareWar';
+import {
+  activeDeclarations,
+  cancelAlliance,
+  makeAlliance,
+  makePeace,
+} from '../lib/declareWar';
 import defeatedRules from '../lib/rules/defeated';
+import expiredRules from '../lib/rules/expired';
 import Peace from '@civ-clone/base-diplomacy-declaration-peace/Peace';
 import shamPeaceEndedRules from '../lib/rules/shamPeaceEnded';
+import termRules from '../lib/rules/terms';
 import { expect } from 'chai';
 import position from './lib/position';
 
@@ -122,7 +133,16 @@ describe('shamPeaceEndedRules', (): void => {
         position([{}, {}]),
       [a, b] = players;
 
-    ruleRegistry.register(...shamPeaceEndedRules('x', dependencies));
+    const emitted: unknown[][] = [],
+      engine = {
+        emit: (...args: unknown[]): boolean => (emitted.push(args), true),
+      } as unknown as Engine;
+
+    ruleRegistry.register(
+      ...shamPeaceEndedRules('x', dependencies),
+      ...expiredRules('x', engine),
+      ...termRules('x', dependencies)
+    );
     makePeace(dependencies, a, b);
     interactionRegistry.register(
       new ShamPeace(a, b, new Never(), ruleRegistry)
@@ -131,15 +151,54 @@ describe('shamPeaceEndedRules', (): void => {
     const peace = (): Peace =>
       activeDeclarations(dependencies, Peace, a, b)[0] as Peace;
 
-    return { a, b, dependencies, peace };
+    return { a, b, dependencies, emitted, peace, ruleRegistry };
   };
 
-  it('keeps the sham the holder dropped its peace for', (): void => {
-    const { a, b, dependencies } = setUp();
+  it('keeps the sham the holder dropped its peace for, without a word', (): void => {
+    const { a, b, dependencies, emitted } = setUp();
 
     dropShamPeace(dependencies, a, () => 0, 0.5);
 
     expect(sneakAttack(dependencies, a, b)).not.null;
+    expect(emitted).length(0);
+  });
+
+  // civ-clone/web-renderer#2285: as civ1-unit's `breakPeace` ends it, once the attack made under it is done.
+  it('ends the sham with a peace the holder broke by attacking, and tells both players', (): void => {
+    const { a, b, dependencies, emitted, peace } = setUp(),
+      broken = peace();
+
+    broken.expire(a);
+
+    expect(sneakAttack(dependencies, a, b)).null;
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+    expect(emitted.map(([event]) => event)).eql([
+      'diplomacy:declaration-expired',
+      'player:declaration-expired',
+      'player:declaration-expired',
+    ]);
+    expect(
+      emitted.slice(1).map(([, player, , by]) => [player === a, by === a])
+    ).eql([
+      [true, true],
+      [false, true],
+    ]);
+  });
+
+  it('ends the sham with a peace the holder gave up in a deal, and tells both players', (): void => {
+    const { a, b, dependencies, emitted, peace, ruleRegistry } = setUp(),
+      given = peace();
+
+    ruleRegistry.process(
+      TermCarriedOut,
+      new EndTreatyTerm(a, b, b, Peace),
+      null as unknown as Deal
+    );
+
+    expect(given.active()).false;
+    expect(sneakAttack(dependencies, a, b)).null;
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+    expect(emitted).length(3);
   });
 
   it('ends the sham with a peace the other player broke', (): void => {
@@ -149,6 +208,30 @@ describe('shamPeaceEndedRules', (): void => {
 
     expect(sneakAttack(dependencies, a, b)).null;
     expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+  });
+
+  it('keeps the sham while a peace still stands, as when only an alliance is cancelled', (): void => {
+    const { a, b, dependencies, peace } = setUp();
+
+    makeAlliance(dependencies, a, b);
+    cancelAlliance(dependencies, a, b);
+
+    expect(activeDeclarations(dependencies, Peace, a, b)).length(1);
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(1);
+
+    peace().expire(a);
+
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+  });
+
+  it('keeps the sham where its holder drops a peace and an alliance together', (): void => {
+    const { a, b, dependencies } = setUp();
+
+    makeAlliance(dependencies, a, b);
+    dropShamPeace(dependencies, a, () => 0, 0.5);
+
+    expect(activeDeclarations(dependencies, Peace, a, b)).length(0);
+    expect(sneakAttack(dependencies, a, b)).not.null;
   });
 
   it('ends the sham with a peace no one ended', (): void => {
