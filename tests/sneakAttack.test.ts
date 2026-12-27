@@ -8,7 +8,12 @@ import Never from '@civ-clone/core-diplomacy/Expiries/Never';
 import ShamPeace from '@civ-clone/library-diplomacy/Declarations/ShamPeace';
 import Player from '@civ-clone/core-player/Player';
 import Unit from '@civ-clone/core-unit/Unit';
-import { activeDeclarations, makePeace } from '../lib/declareWar';
+import {
+  activeDeclarations,
+  cancelAlliance,
+  makeAlliance,
+  makePeace,
+} from '../lib/declareWar';
 import defeatedRules from '../lib/rules/defeated';
 import expiredRules from '../lib/rules/expired';
 import Peace from '@civ-clone/base-diplomacy-declaration-peace/Peace';
@@ -203,6 +208,30 @@ describe('shamPeaceEndedRules', (): void => {
 
     expect(sneakAttack(dependencies, a, b)).null;
     expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+  });
+
+  it('keeps the sham while a peace still stands, as when only an alliance is cancelled', (): void => {
+    const { a, b, dependencies, peace } = setUp();
+
+    makeAlliance(dependencies, a, b);
+    cancelAlliance(dependencies, a, b);
+
+    expect(activeDeclarations(dependencies, Peace, a, b)).length(1);
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(1);
+
+    peace().expire(a);
+
+    expect(activeDeclarations(dependencies, ShamPeace, a, b)).length(0);
+  });
+
+  it('keeps the sham where its holder drops a peace and an alliance together', (): void => {
+    const { a, b, dependencies } = setUp();
+
+    makeAlliance(dependencies, a, b);
+    dropShamPeace(dependencies, a, () => 0, 0.5);
+
+    expect(activeDeclarations(dependencies, Peace, a, b)).length(0);
+    expect(sneakAttack(dependencies, a, b)).not.null;
   });
 
   it('ends the sham with a peace no one ended', (): void => {

@@ -15,8 +15,9 @@ import { isDroppingShamPeace } from '../shamPeace';
  *  (`dropShamPeace`), whose sham is left to mark the next battle as a sneak attack (`sneakAttack`). A peace the other
  *  player broke, or one ended by no one, leaves nothing to sneak-attack: as Civ1 clears its flag 0x200 when the victim
  *  attacks first. Nor does one its holder ended any other way (civ-clone/web-renderer#2285): attacking under it, which
- *  is the attack itself, or giving it up in a deal, which the other player knows of. Late (`Low`), after the
- *  announcement (`expiredRules`).
+ *  is the attack itself, or giving it up in a deal, which the other player knows of. While another peace
+ *  still stands between the two (an alliance is a peace, and stands beside one), the sham stays with that. Late
+ *  (`Low`), after the announcement (`expiredRules`).
  */
 export const shamPeaceEndedRules = (
   prefix: string,
@@ -30,6 +31,10 @@ export const shamPeaceEndedRules = (
     ),
     new Effect((peace: Peace, by: Player | null = null): void => {
       const [one, other] = peace.players();
+
+      if (activeDeclarations(dependencies, Peace, one, other).length > 0) {
+        return;
+      }
 
       [
         [one, other],
