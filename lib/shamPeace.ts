@@ -1,8 +1,13 @@
+import Declaration from '@civ-clone/core-diplomacy/Declaration';
 import Dependencies from './Dependencies';
 import Peace from '@civ-clone/base-diplomacy-declaration-peace/Peace';
 import Player from '@civ-clone/core-player/Player';
 import ShamPeace from '@civ-clone/library-diplomacy/Declarations/ShamPeace';
 import { activeDeclarations } from './declareWar';
+
+// The peaces being dropped by `dropShamPeace`, while they end. Any other way a peace ends by its holder (broken in
+//  battle, given up in a deal) isn't a drop. Kept here, not on the peace, so it is no part of a save.
+const dropping: WeakSet<Declaration> = new WeakSet();
 
 // A computer player keeping a peace it means to break drops it, without a word, with chance `chance` each time it's
 //  asked (`random` is only asked while the treaty stands). The treaty goes; the sham stays, with no treaty under it, to
@@ -34,8 +39,20 @@ export const dropShamPeace = (
         return;
       }
 
-      treaties.forEach((peace) => peace.expire(sham.holder()));
+      treaties.forEach((peace): void => {
+        dropping.add(peace);
+
+        try {
+          peace.expire(sham.holder());
+        } finally {
+          dropping.delete(peace);
+        }
+      });
     });
+
+/** Whether `peace` is ending because a player that only pretended to keep it is dropping it (`dropShamPeace`). */
+export const isDroppingShamPeace = (peace: Declaration): boolean =>
+  dropping.has(peace);
 
 /**
  * The sham peace `attacker` dropped against `defender`, which marks the first battle between them since as a sneak
