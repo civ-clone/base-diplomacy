@@ -22,8 +22,8 @@ export declare enum TreatyLevel {
 }
 /**
  * The treaty level between `player` and `other` (`TreatyLevel`), from the declarations in force between them. Route
- *  finding asks about treaties for every step it considers (civ-clone/web-renderer#657), so this looks at the pair's
- *  interactions once and makes nothing.
+ *  finding asks about treaties for every step it considers (civ-clone/web-renderer#657), so this looks once
+ *  at the pair's declarations, and not at every talk they ever had.
  */
 export declare const treatyLevel: (
   {
