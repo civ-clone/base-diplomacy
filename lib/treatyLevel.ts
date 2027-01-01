@@ -65,8 +65,8 @@ const levelOf = (
 
 /**
  * The treaty level between `player` and `other` (`TreatyLevel`), from the declarations in force between them. Route
- *  finding asks about treaties for every step it considers (civ-clone/web-renderer#657), so this looks at the pair's
- *  interactions once and makes nothing.
+ *  finding asks about treaties for every step it considers (civ-clone/web-renderer#657), so this looks once
+ *  at the pair's declarations, and not at every talk they ever had.
  */
 export const treatyLevel = (
   { interactionRegistry }: { interactionRegistry: InteractionRegistry },
@@ -74,7 +74,7 @@ export const treatyLevel = (
   other: Player
 ): TreatyLevel =>
   levelOf(
-    interactionRegistry.getByPlayers(player, other),
+    interactionRegistry.getDeclarationsByPlayers(player, other),
     TreatyLevel.Alliance
   );
 
@@ -89,7 +89,8 @@ export const hasTreatyLevel = (
   other: Player,
   level: TreatyLevel
 ): boolean =>
-  levelOf(interactionRegistry.getByPlayers(player, other), level) >= level;
+  levelOf(interactionRegistry.getDeclarationsByPlayers(player, other), level) >=
+  level;
 
 /**
  * A level's name, `'war'`, `'contact'`, `'ceasefire'`, `'peace'` or `'alliance'`, for wording and messages.
