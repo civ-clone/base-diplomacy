@@ -45,10 +45,15 @@ export declare const offersPutTo: (
   dependencies: Pick<Dependencies, 'interactionRegistry'>,
   player: Player
 ) => Offer[];
-/** What makes an offer of a deal: a game may have offers of its own kind, which say why they're made, say. */
+/**
+ * What makes an offer of a deal: a game may have offers of its own kind, which say why they're made, say. It passes on the
+ *  rules and the turn it's given, which is when the offer was made. Its class has to be registered with the game's
+ *  classes, or a game saved while one stands can't be loaded.
+ */
 export type MakesOffer = (
   deal: Deal,
-  ...args: (RuleRegistry | Turn)[]
+  ruleRegistry: RuleRegistry,
+  turn: Turn
 ) => Offer;
 /**
  * Sends `deal`, in place of any other its player has standing with the same one. Only what they give is checked

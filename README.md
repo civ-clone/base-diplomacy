@@ -46,7 +46,8 @@ level) and its own numbers, so it keeps its own rule ids, numbers and registrati
   `MayOffer` rules say who may send whom any (a game with computer players needs one that leaves them out),
   `TermOffered` what may be on one, for an add-on to add to, and
   `OfferBinds` which are accepted for a player with no say. `lib/rules/offers` has them for a rule set in which peace
-  may be offered.
+  may be offered. A game may make offers of its own kind, a class extending `Offer` that says why it's made, by giving
+  `makeOffer` what makes one; that class has to be registered with the game's classes, for a saved game to have it back.
 - `lib/shamPeace`: `dropShamPeace(dependencies, player, random, chance)`, for a `TurnStart` rule, and `sneakAttack(dependencies, attacker, defender)`, the dropped sham that makes their next battle a sneak attack.
 - `lib/stance`: `stance(dependencies, readers, numbers, player, other, random?, changeGovernment?)`, how a computer
   player comes to a meeting, with `StanceNumbers`.
