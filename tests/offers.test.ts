@@ -141,6 +141,50 @@ describe('offers between players', (): void => {
     expect(kept()).equal(0);
   });
 
+  it('should make a game’s own kind of offer, answered as any other', async (): Promise<void> => {
+    class Demand extends Offer {
+      readonly why: string;
+
+      constructor(
+        deal: Deal,
+        ruleRegistry: RuleRegistry,
+        turn: Turn,
+        why: string
+      ) {
+        super(deal, ruleRegistry, turn);
+
+        this.why = why;
+      }
+    }
+
+    const { a, b, coin, dependencies, given, kept, peace, sent } = setUp(),
+      demanded = (): Demand =>
+        makeOffer(
+          dependencies,
+          new Deal(a, b, coin(b, a)),
+          (deal, ruleRegistry, turn) =>
+            new Demand(deal, ruleRegistry, turn, 'tribute')
+        ) as Demand;
+
+    dependencies.turn.increment();
+    demanded();
+    sent(peace(a, b));
+
+    // Each in the place of the one before, whatever kind it is.
+    const offer = demanded();
+
+    expect(kept()).equal(1);
+    expect(offer).instanceOf(Demand);
+    expect(offer.when()).equal(dependencies.turn.value());
+    expect(standingOffer(dependencies, a, b)).equal(offer);
+    await startTurn(dependencies, b);
+    expect(await answerOffer(dependencies, offer, true)).equal('accepted');
+    expect(given).eql(['b CoinTerm']);
+    expect(takeNews(dependencies, a).map((news) => (news as Demand).why)).eql([
+      'tribute',
+    ]);
+  });
+
   it('should give nothing when declined, or left alone to the end of their turn', async (): Promise<void> => {
     const { a, b, dependencies, given, peace, sent } = setUp(),
       declined = sent(peace(a, b));
