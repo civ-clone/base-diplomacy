@@ -141,6 +141,23 @@ describe('offers between players', (): void => {
     expect(kept()).equal(0);
   });
 
+  it('should make a game’s own kind of offer, answered as any other', async (): Promise<void> => {
+    class Demand extends Offer {}
+
+    const { a, b, coin, dependencies, given } = setUp(),
+      offer = makeOffer(
+        dependencies,
+        new Deal(a, b, coin(b, a)),
+        (...args) => new Demand(...args)
+      ) as Offer;
+
+    expect(offer).instanceOf(Demand);
+    expect(standingOffer(dependencies, a, b)).equal(offer);
+    await startTurn(dependencies, b);
+    expect(await answerOffer(dependencies, offer, true)).equal('accepted');
+    expect(given).eql(['b CoinTerm']);
+  });
+
   it('should give nothing when declined, or left alone to the end of their turn', async (): Promise<void> => {
     const { a, b, dependencies, given, peace, sent } = setUp(),
       declined = sent(peace(a, b));

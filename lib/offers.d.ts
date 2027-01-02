@@ -3,6 +3,8 @@ import Deal from '@civ-clone/core-deal/Deal';
 import Dependencies from './Dependencies';
 import Offer, { OfferOutcome } from '../Offer';
 import Player from '@civ-clone/core-player/Player';
+import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
+import Turn from '@civ-clone/core-turn-based-game/Turn';
 type OfferDependencies = Pick<
   Dependencies,
   'interactionRegistry' | 'ruleRegistry' | 'turn'
@@ -43,13 +45,19 @@ export declare const offersPutTo: (
   dependencies: Pick<Dependencies, 'interactionRegistry'>,
   player: Player
 ) => Offer[];
+/** What makes an offer of a deal: a game may have offers of its own kind, which say why they're made, say. */
+export type MakesOffer = (
+  deal: Deal,
+  ...args: (RuleRegistry | Turn)[]
+) => Offer;
 /**
  * Sends `deal`, in place of any other its player has standing with the same one. Only what they give is checked
  *  (`checkSide`): the rest is when it's accepted, as refusing it now would tell them what the other has.
  */
 export declare const makeOffer: (
   { interactionRegistry, ruleRegistry, turn }: OfferDependencies,
-  deal: Deal
+  deal: Deal,
+  make?: MakesOffer
 ) => Offer | OfferRefused;
 /** Takes back an offer that still stands, leaving nothing behind. Throws if it doesn't. */
 export declare const withdrawOffer: (
